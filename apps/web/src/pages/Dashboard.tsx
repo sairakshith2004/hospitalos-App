@@ -92,6 +92,15 @@ const QUICK_ACTIONS: readonly {
   { label: 'Invoices', to: '/billing', icon: 'receipt', any: ['invoice:read'] },
 ];
 
+/** Shown honestly so nobody mistakes a missing screen for a hidden one. */
+const PLANNED = [
+  'Video meetings between staff',
+  'Break-glass emergency access to restricted records',
+  'Day close (end-of-day financial lock)',
+  'Pharmacy returns of dispensed medicines',
+  'Email and SMS messages to patients',
+];
+
 export default function Dashboard() {
   const user = useUser();
   const { canAny } = usePermissions();
@@ -162,6 +171,13 @@ export default function Dashboard() {
                 </div>
               </Card>
             ) : null}
+            <Card title="Planned — not available in this version">
+              <ul className="plain-list muted">
+                {PLANNED.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </Card>
           </div>
         </>
       ) : null}

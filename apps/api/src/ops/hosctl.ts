@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 import pg from 'pg';
+
+import { ask } from '../cli/prompt';
 
 import {
   applyRetention,
@@ -158,6 +160,52 @@ async function confirm(
 
 // ------------------------------------------------------------------ commands
 
+/** Newest installed PostgreSQL bin folder on Windows (C:\Program Files\PostgreSQL\<version>\bin). */
+function findInstalledPgBin(): string | null {
+  if (!isWindows) return null;
+  const base = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'PostgreSQL');
+  if (!existsSync(base)) return null;
+  const versions = readdirSync(base)
+    .filter((v) => /^\d+(\.\d+)?$/.test(v))
+    .sort((a, b) => Number(b) - Number(a));
+  for (const v of versions) {
+    const bin = join(base, v, 'bin');
+    if (existsSync(join(bin, 'pg_dump.exe'))) return bin;
+  }
+  return null;
+}
+
+/** Fails with operator-friendly guidance when PostgreSQL does not answer. */
+async function assertDatabaseReachable(url: string, managedCluster: boolean): Promise<void> {
+  const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 5000 });
+  try {
+    await client.connect();
+    await client.query('select 1');
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+    const where = (() => {
+      try {
+        const u = new URL(url);
+        return `${u.hostname}:${u.port || '5432'}`;
+      } catch {
+        return 'the configured address';
+      }
+    })();
+    if (code === '28P01')
+      fail(
+        `PostgreSQL at ${where} refused the password. Check config\\hospitalos.env or re-run setup.`,
+      );
+    fail(
+      managedCluster
+        ? `the HospitalOS database at ${where} is not answering. See data\\logs\\postgresql.log.`
+        : `cannot connect to PostgreSQL at ${where}. Is the PostgreSQL Windows service running? (Win+R → services.msc → "postgresql-x64-…" → Start)`,
+    );
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
 async function setup(l: Layout, flags: Map<string, string | true>): Promise<void> {
   ensureDirs(l);
   let env: EnvMap;
@@ -184,11 +232,38 @@ async function setup(l: Layout, flags: Map<string, string | true>): Promise<void
       sep: isWindows ? '\\' : '/',
     });
     if (flags.get('existing-postgres') !== undefined) {
-      const url = process.env.HOS_PG_SUPERUSER_URL ?? '';
-      if (url === '')
-        fail(
-          '--existing-postgres needs HOS_PG_SUPERUSER_URL (superuser connection) in the environment',
+      // An installed PostgreSQL service (the documented prerequisite). HospitalOS only adds its own
+      // database and two roles; it never drops, recreates or changes other databases.
+      let url = process.env.HOS_PG_SUPERUSER_URL ?? '';
+      if (url === '') {
+        if (!process.stdin.isTTY)
+          fail(
+            '--existing-postgres needs an interactive console (to type the PostgreSQL password)',
+          );
+        const pgPort = String(flags.get('pg-port') ?? '5432');
+        const user =
+          typeof flags.get('pg-user') === 'string' ? String(flags.get('pg-user')) : 'postgres';
+        const password = await ask(
+          `Password of the PostgreSQL user "${user}" (set when PostgreSQL was installed; not shown): `,
+          true,
         );
+        url = `postgres://${encodeURIComponent(user)}:${encodeURIComponent(password)}@127.0.0.1:${pgPort}/postgres`;
+      }
+      await assertDatabaseReachable(url, false);
+      const pgBin =
+        typeof flags.get('pg-bin') === 'string'
+          ? String(flags.get('pg-bin'))
+          : (findInstalledPgBin() ?? process.env.HOS_PG_BIN ?? '');
+      if (pgBin !== '' && existsSync(pgBin)) {
+        env.PG_BIN = pgBin;
+      } else {
+        say(
+          '  Note: PostgreSQL tools (pg_dump, pg_restore) were not found; backup.bat will not work until',
+        );
+        say(
+          '  PG_BIN in config\\hospitalos.env points at the PostgreSQL bin folder (or re-run with --pg-bin).',
+        );
+      }
       const p = partsOf(url);
       env.PG_MANAGED = 'false';
       env.PG_SUPERUSER_URL = url;
@@ -269,6 +344,8 @@ async function start(l: Layout, flags: Map<string, string | true>): Promise<void
     say('Starting PostgreSQL…');
     await startCluster(l);
   }
+  say('Checking the database connection…');
+  await assertDatabaseReachable(env.MIGRATION_DATABASE_URL ?? '', managed(env));
   const shipped = countMigrations(l.server);
   const pending = await pendingMigrations(env, shipped);
   if (pending > 0) {
@@ -428,7 +505,13 @@ async function backup(l: Layout, flags: Map<string, string | true>): Promise<voi
 
 async function main(): Promise<void> {
   const { cmd, rest, flags } = args();
-  const l = layoutOf(rootDir());
+  const base = layoutOf(rootDir());
+  // An installed PostgreSQL keeps its tools in its own bin folder (PG_BIN in the settings).
+  const configuredBin = existsSync(base.envFile) ? readEnvFile(base.envFile).PG_BIN : undefined;
+  const l =
+    configuredBin && !process.env.HOS_PG_BIN
+      ? layoutOf(rootDir(), { ...process.env, HOS_PG_BIN: configuredBin })
+      : base;
   switch (cmd) {
     case 'setup':
       return setup(l, flags);

@@ -76,8 +76,11 @@ for (const f of [
   if (!existsSync(join(root, f))) fail(`${f} is missing; run npm run build`);
 }
 
-const name = `HospitalOS-${version}-win-x64`;
-const releaseDir = join(root, 'release');
+// --name/--out: e.g. --out dist --name HospitalOS-Windows-Demo (the client demonstration ZIP).
+const name = value('--name') ?? `HospitalOS-${version}-win-x64`;
+if (!/^[A-Za-z0-9._-]+$/.test(name))
+  fail('--name may contain letters, digits, dot, dash and underscore only');
+const releaseDir = join(root, value('--out') ?? 'release');
 const stage = join(releaseDir, name);
 rmSync(stage, { recursive: true, force: true }); // only our own staging folder
 mkdirSync(stage, { recursive: true });
@@ -95,6 +98,7 @@ for (const f of readdirSync(join(root, 'packaging/windows'))) {
   if (statSync(src).isDirectory()) continue;
   if (f.endsWith('.bat') || f.endsWith('.txt'))
     writeFileSync(join(stage, f), toCrlf(readFileSync(src, 'utf8')));
+  else if (f.endsWith('.md')) cpSync(src, join(stage, f));
 }
 mkdirSync(join(stage, 'docs'), { recursive: true });
 for (const f of readdirSync(join(root, 'packaging/windows/docs')))
@@ -287,6 +291,10 @@ for (const entry of sourceListing)
 if (problems.length > 0) fail(`forbidden content:\n  ${problems.join('\n  ')}`);
 
 const required = [
+  'README-WINDOWS.md',
+  'USER-GUIDE.md',
+  'DEMO-LOGINS.md',
+  'TEST-REPORT.md',
   'run.bat',
   'stop.bat',
   'backup.bat',

@@ -71,13 +71,15 @@ docker exec -i -e PGPASSWORD="\$pw" $NAME pg_restore --exit-on-error --no-owner 
 SHIM
 chmod +x "$WORK/shims/"*
 
-export HOS_HOME="$ROOT" HOS_PG_BIN="$WORK/shims"
+# Only HOS_HOME is exported: setup records the PostgreSQL tools folder (--pg-bin) as PG_BIN, and
+# every later command must find pg_dump/pg_restore from the saved settings alone.
+export HOS_HOME="$ROOT"
 H() { node "$ROOT/app/server/ops/hosctl.js" "$@"; }
 CONF="$ROOT/config/hospitalos.env"
 owner_sql() { docker exec -e PGPASSWORD="$(grep '^HOS_OWNER_PASSWORD=' "$CONF" | cut -d= -f2-)" "$NAME" psql -tA -h 127.0.0.1 -U hos_owner -d "$1" -c "$2"; }
 
 echo "== setup (demo mode, existing PostgreSQL)"
-HOS_PG_SUPERUSER_URL="postgres://hos_super:${SUPER_PW}@127.0.0.1:$PORT/postgres" H setup --mode demo --existing-postgres --port "$APP_PORT" > "$WORK/setup.log" 2>&1 && ok "setup completed" || { bad "setup"; cat "$WORK/setup.log"; }
+HOS_PG_SUPERUSER_URL="postgres://hos_super:${SUPER_PW}@127.0.0.1:$PORT/postgres" H setup --mode demo --existing-postgres --port "$APP_PORT" --pg-bin "$WORK/shims" > "$WORK/setup.log" 2>&1 && ok "setup completed" || { bad "setup"; cat "$WORK/setup.log"; }
 grep -q 'Database hospitalos_demo: created' "$WORK/setup.log" && ok "database provisioned" || bad "database provisioned"
 expect "settings file is owner-only" "600" "$(stat -f '%Lp' "$CONF" 2>/dev/null || stat -c '%a' "$CONF")"
 expect "demo accounts created" "11" "$(owner_sql hospitalos_demo 'select count(*) from users where is_demo')"
@@ -85,6 +87,17 @@ cp "$CONF" "$WORK/conf-before"
 HOS_PG_SUPERUSER_URL="postgres://hos_super:${SUPER_PW}@127.0.0.1:$PORT/postgres" H setup --mode demo --existing-postgres > "$WORK/setup2.log" 2>&1 && ok "setup is re-runnable" || { bad "setup re-run"; cat "$WORK/setup2.log"; }
 cmp -s "$CONF" "$WORK/conf-before" && ok "existing settings never overwritten" || bad "settings changed on re-run"
 grep -q 'hospitalos_demo: verified' "$WORK/setup2.log" && ok "re-run only verifies the database" || bad "re-run verification"
+
+grep -q "^PG_BIN=$WORK/shims" "$CONF" && ok "PostgreSQL tools folder recorded in the settings" || bad "PG_BIN recorded"
+grep -q '^PG_MANAGED=false' "$CONF" && ok "installed PostgreSQL is not managed (never started/stopped by HospitalOS)" || bad "PG_MANAGED"
+
+echo "== PostgreSQL service down: clear message, nothing changed"
+docker pause "$NAME" > /dev/null   # (stop would remove the --rm container)
+out_of H start --no-browser > "$WORK/down.log"
+grep -q 'cannot connect to PostgreSQL' "$WORK/down.log" && ok "start explains that the PostgreSQL service is not running" || { bad "service-down message"; cat "$WORK/down.log"; }
+docker unpause "$NAME" > /dev/null
+for _ in $(seq 1 60); do docker exec "$NAME" pg_isready -U hos_super -d postgres > /dev/null 2>&1 && break; sleep 1; done
+sleep 1
 
 echo "== start, duplicate start, health"
 H start --no-browser > "$WORK/start.log" 2>&1 && ok "start" || { bad "start"; cat "$WORK/start.log"; }

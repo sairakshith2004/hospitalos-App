@@ -20,6 +20,9 @@ WHAT YOU NEED
   * PostgreSQL 17 binaries in runtime\pgsql (NOT included — see "PostgreSQL" below).
 
 POSTGRESQL (one-time)
+  Recommended: install PostgreSQL 16/17 as a normal Windows service and run
+     setup.bat --existing-postgres        (see README-WINDOWS.md)
+  Alternative (portable, no service):
   1. Download the PostgreSQL 17 "Windows x64 binaries" ZIP from the official PostgreSQL download
      page (EnterpriseDB). Check the file against a checksum from a source your IT team trusts.
   2. Extract it so that this file exists:   runtime\pgsql\bin\pg_ctl.exe
@@ -49,6 +52,9 @@ DAILY USE
   restore.bat ....... restore a backup (stop HospitalOS first; asks you to type the database name)
 
 MORE
+  README-WINDOWS.md ............. START HERE: install with your existing PostgreSQL service
+  DEMO-LOGINS.md, USER-GUIDE.md . demonstration accounts and a 10-minute walkthrough
+  TEST-REPORT.md ................ what was tested, and what was not
   docs\OPERATOR-GUIDE.md ........ installation, first test, daily operation, upgrades
   docs\MULTI-COMPUTER-SETUP.md .. HTTPS certificate, firewall, client computers
   docs\BACKUP-AND-RESTORE.md .... schedules, encryption, restore drills

@@ -22,8 +22,9 @@ if not exist "%~dp0app\server\ops\hosctl.js" (
   exit /b 1
 )
 echo HospitalOS setup
-echo   setup.bat                      single-computer demonstration (synthetic data)
-echo   setup.bat --mode server --host 192.168.1.20   central hospital server (HTTPS)
+echo   setup.bat --existing-postgres                     demonstration (synthetic data)
+echo   setup.bat --existing-postgres --mode server --host 192.168.1.20   hospital server (HTTPS)
+echo   Uses your installed PostgreSQL service. See README-WINDOWS.md.
 echo.
 "%HOS_NODE%" "%~dp0app\server\ops\hosctl.js" setup %*
 set "CODE=%ERRORLEVEL%"
