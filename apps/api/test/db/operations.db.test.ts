@@ -280,6 +280,53 @@ describe('finance: discounts, refunds, voids, expenses', () => {
   });
 });
 
+describe('finance under concurrency', () => {
+  it('two approvers deciding the same refund at once pay it out exactly once', async () => {
+    const { invoiceId } = await draftInvoice();
+    await post(`/invoices/${invoiceId}/issue`, rec).expect(200);
+    const i = await invoice(invoiceId);
+    await post(`/invoices/${invoiceId}/payments`, rec)
+      .set(idem())
+      .send({ amountPaise: i.collectablePaise, method: 'cash' })
+      .expect(201);
+    const asked = await post(`/invoices/${invoiceId}/refunds`, rec).send({
+      amountPaise: 1_000,
+      method: 'cash',
+      reason: 'Race test (synthetic)',
+    });
+    const refundId = z.object({ id: z.uuid() }).parse(asked.body).id;
+    const results = await Promise.all([
+      post(`/refunds/${refundId}/decision`, fin).send({ decision: 'approve' }),
+      post(`/refunds/${refundId}/decision`, fin2).send({ decision: 'approve' }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 422]);
+    expect((await invoice(invoiceId)).refundedPaise).toBe(1_000);
+  });
+
+  it('parallel discount requests on one invoice leave exactly one pending', async () => {
+    const { invoiceId } = await draftInvoice();
+    const results = await Promise.all(
+      [rec, rec2, fin].map((s) =>
+        post(`/invoices/${invoiceId}/discounts`, s).send({
+          amountPaise: 500,
+          reason: 'Parallel (synthetic)',
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    // The losers get a clear answer (rule or conflict), never a 500.
+    expect(results.every((r) => r.status === 201 || r.status === 409 || r.status === 422)).toBe(
+      true,
+    );
+    const pending = await one(
+      api.owner,
+      sql`select count(*)::int as n from invoice_discounts where invoice_id = ${invoiceId} and status = 'pending'`,
+      z.object({ n: z.number() }),
+    );
+    expect(pending.n).toBe(1);
+  });
+});
+
 describe('inventory and procurement', () => {
   it('purchase order → approval by someone else → goods receipt adds ledgered stock; over-receipt refused', async () => {
     const supplier = await post('/suppliers', inv).send({

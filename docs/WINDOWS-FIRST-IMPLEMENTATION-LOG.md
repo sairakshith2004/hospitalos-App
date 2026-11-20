@@ -267,3 +267,57 @@ full audit log, patient access history. Work lists gained a filter (queue includ
   permissions exist but no workflow was built in this run.
 - Pharmacy returns (`dispense:return`): not built; dispensing records stay append-only.
 - Custom roles: by design the role matrix is the canonical catalogue (read-only).
+
+## W6 — Security and reliability
+
+### Security review of this run's changes (findings and outcomes)
+
+| Area | Finding / check | Outcome |
+|---|---|---|
+| Browser session | Refresh token only in an HttpOnly, SameSite=Strict, path-scoped cookie; `Secure` + `__Secure-` on HTTPS; access token in memory; cookie endpoints need same Origin **and** `X-HOS-CSRF` | Implemented; DB tests 8/8 and browser test prove no token reaches scripts or storage |
+| Reuse / logout | Spent refresh cookie revokes the session; logout revokes by cookie | Tested |
+| Idle and absolute expiry | Server-side limits unchanged (`hospital_settings`); expired sessions refuse refresh; the page returns to sign-in with "session ended" | Existing auth DB tests + web flow |
+| Authorization | Every new endpoint carries a canonical permission guard; record-level rules in services (message participants only, task assignee/creator, location-specific stock permissions, own leave only, salary only for payroll) | 11-role × 27-endpoint matrix test + targeted 403/404 tests |
+| Separation of duties | Discounts, refunds, expenses, purchase orders, leave, corrections, lab verification: decided by someone other than the requester, in code **and** database CHECKs | Tested, including two approvers racing (exactly one payout) |
+| Race conditions | Unique / CHECK / FK / serialization errors used to surface as 500 | **Fixed**: mapped to 409/422 with generic messages (no constraint names); privilege errors stay 500 |
+| SQL injection | All queries parameterised; `sql.raw` only with constant column names; LIKE patterns escaped | Reviewed |
+| XSS | React escaping; no `dangerouslySetInnerHTML`; message bodies rendered as text | Reviewed |
+| Headers (live server) | CSP `default-src 'self'`, `frame-ancestors 'self'`, `object-src 'none'`, nosniff, `Referrer-Policy: no-referrer`, COOP/CORP same-origin, no `x-powered-by` | Verified with curl |
+| Static files | `/.env`, encoded traversal, `.map` files, `/assets/../../package.json` → 404; no source maps built | Verified |
+| CORS | No CORS headers to foreign origins (allow-list empty by default) | Verified |
+| Sensitive logging | Request logs keep paths only; salary amounts and message contents are never written to the audit trail | Tested (salary) / reviewed |
+| PFX | Legacy-encrypted PFX unreadable by Node 24 | Fixed in W1 (AES-256) |
+| Catalogue privilege | `hos_app` gained INSERT (only) on four catalogue tables | Deliberate, documented (0006) |
+
+### Reliability
+
+- **Backup and restore demonstrated on the full W5 schema** (`scripts/ops-integration-test.sh`,
+  macOS, compiled build with 7 migrations): 33/33 — backup + SHA-256 + verification, tamper
+  detection, restore into an isolated database (then dropped), encrypted backups (AES-256-GCM)
+  restore, real restore that removes data written after the backup while keeping the previous
+  database under a new name and a safety backup, start and health after restore, stop with data kept.
+- **Load test** (`scripts/load-test.mjs`, compiled server + PostgreSQL 17.11 on the development Mac,
+  `hospitalos_test` with ~700 patients / 344 appointments / 262 invoices / 6.5k audit rows,
+  25 concurrent clients, 300 requests per endpoint): **0 errors in 2,700 requests**.
+
+  | Endpoint | req/s | p50 ms | p95 ms |
+  |---|---|---|---|
+  | dashboard | 1167 | 19 | 46 |
+  | patient search | 1349 | 18 | 23 |
+  | queue | 849 | 29 | 36 |
+  | appointments (today) | 771 | 31 | 39 |
+  | invoices (50 newest) | 75 | 328 | 369 |
+  | prescription queue | 104 | 236 | 264 |
+  | stock items | 1322 | 18 | 24 |
+  | inbox counts | 2642 | 9 | 12 |
+  | operations report | 469 | 52 | 63 |
+
+  The invoice list and prescription queue load each row with several queries (R1 code). Loading
+  rows concurrently was tried and measured **worse** under load (pool contention), so it was
+  reverted; batching these readers is a recorded improvement item (KI-31), not a blocker at
+  hospital scale.
+
+### Tests run
+
+API unit 91/91 (+4 error-mapping cases), database 107/107 (+2 concurrency cases), ops drill 33/33,
+load test 0 errors.

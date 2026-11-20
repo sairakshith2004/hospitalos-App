@@ -52,3 +52,32 @@ describe('errorHandler', () => {
     expect(lines().some((line) => line.includes('request failed'))).toBe(true);
   });
 });
+
+describe('database rule violations from concurrent requests', () => {
+  const pgError = (code: string) =>
+    Object.assign(new Error('internal detail: relation x'), {
+      cause: { code, constraint: 'secret_constraint_name' },
+    });
+
+  it('maps a unique violation to 409 without internal details', () => {
+    const r = toHttpError(pgError('23505'));
+    expect(r.status).toBe(409);
+    expect(r.code).toBe('CONFLICT');
+    expect(JSON.stringify(r)).not.toContain('secret_constraint_name');
+    expect(JSON.stringify(r)).not.toContain('internal detail');
+  });
+
+  it('maps serialization failures and deadlocks to 409 (try again)', () => {
+    expect(toHttpError(pgError('40001')).status).toBe(409);
+    expect(toHttpError(pgError('40P01')).status).toBe(409);
+  });
+
+  it('maps CHECK and foreign-key violations to 422', () => {
+    expect(toHttpError(pgError('23514'))).toMatchObject({ status: 422, code: 'UNPROCESSABLE' });
+    expect(toHttpError(pgError('23503'))).toMatchObject({ status: 422, code: 'UNPROCESSABLE' });
+  });
+
+  it('keeps privilege errors a loud 500 (misconfiguration, not a user mistake)', () => {
+    expect(toHttpError(pgError('42501')).status).toBe(500);
+  });
+});

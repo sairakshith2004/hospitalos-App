@@ -118,3 +118,11 @@ native layer only registers the `hospitalos:` scheme and passes the link string 
 | KI-28 | `LOG_FILE` has no rotation | The file grows without limit on a long-running server | Rotation or daily files in W2 |
 | KI-30 | ~~`npm run mobile:audit` failed with GHSA-fc5q-39xc-vjpf~~ **Closed 2026-11-20** with the advisory withdrawal (KI-26). The mobile gate passes again: 5 high from the 2 classified advisories (KI-12) only | — | Closed; no mobile change made |
 | KI-29 | `apps/web` main bundle is 292 kB (89 kB gzip), mostly Zod from the shared contracts | Fine on a LAN; worth watching as screens are added | Code-split per module in W3–W4 |
+
+| # | Issue | Impact | Resolution |
+|---|---|---|---|
+| KI-31 | Invoice list and prescription queue load each row with several queries (measured p95 369 ms / 264 ms at 25 concurrent clients; single-user well under 100 ms) | Slower lists under heavy concurrent use | Batch the R1 invoice and prescription readers (one query per child table). Concurrent per-row loading was tried and measured worse |
+| KI-32 | Windows scripts, CI job and smoke test have never run on Windows (no Windows machine; not pushed) | Windows compatibility unproven | First push runs the `windows` CI job; run `scripts/windows-smoke-test.ps1` on a Windows 11 PC |
+| KI-33 | The Windows ZIP does not contain PostgreSQL binaries: EDB publishes no checksum for its binaries ZIP, so they were not bundled unverified | `setup.bat` needs PostgreSQL 17 binaries placed in `runtime\pgsql` (or an installed PostgreSQL) first | Documented in README-FIRST.txt; package builder accepts `--pg-zip` with an operator-verified SHA-256 |
+| KI-34 | Not built in this run: video meetings (no infrastructure), break-glass access, day close, pharmacy returns | Those canonical permissions have no screens | Future phases; nothing fake was added |
+
