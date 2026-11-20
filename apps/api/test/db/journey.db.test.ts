@@ -384,7 +384,7 @@ describe('integrated outpatient journey', () => {
           { prescriptionItemId: amxItem.id, qty: 15 },
         ],
       });
-    expect(dispensed.status).toBe(201);
+    expect(dispensed.status, JSON.stringify(dispensed.body)).toBe(201);
     const dispensing = dispensingSchema.parse(dispensed.body);
     expect(dispensing.prescriptionStatus).toBe('dispensed');
     expect(dispensing.lines.find((l) => l.prescriptionItemId === pcmItem.id)?.batchNo).toBe(

@@ -78,9 +78,11 @@ const mailer =
     : localSmtpMailer({ host: config.SMTP_HOST, port: config.SMTP_PORT, from: config.MAIL_FROM });
 
 const tls =
-  config.TLS_CERT_FILE !== undefined && config.TLS_KEY_FILE !== undefined
-    ? { certFile: config.TLS_CERT_FILE, keyFile: config.TLS_KEY_FILE }
-    : undefined;
+  config.TLS_PFX_FILE !== undefined && config.TLS_PFX_PASSPHRASE_FILE !== undefined
+    ? { pfxFile: config.TLS_PFX_FILE, passphraseFile: config.TLS_PFX_PASSPHRASE_FILE }
+    : config.TLS_CERT_FILE !== undefined && config.TLS_KEY_FILE !== undefined
+      ? { certFile: config.TLS_CERT_FILE, keyFile: config.TLS_KEY_FILE }
+      : undefined;
 
 let app: ReturnType<typeof createApp>;
 try {

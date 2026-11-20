@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { request as httpRequest, type Server } from 'node:http';
 import { get as httpsGet } from 'node:https';
 import { tmpdir } from 'node:os';
@@ -157,6 +157,71 @@ describe('main listener', () => {
       ).on('error', reject);
     });
     expect(body).toBe('secure');
+  });
+
+  it.runIf(opensslAvailable)('serves HTTPS from a PFX bundle (Windows export format)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hos-pfx-'));
+    const passphraseFile = join(dir, 'server.pfx.pass');
+    writeFileSync(passphraseFile, 'example-pfx-passphrase\n');
+    const certFile = join(dir, 'server.crt');
+    const keyFile = join(dir, 'server.key');
+    const pfxFile = join(dir, 'server.pfx');
+    execFileSync(
+      'openssl',
+      [
+        'req',
+        '-x509',
+        '-newkey',
+        'rsa:2048',
+        '-nodes',
+        '-days',
+        '1',
+        '-subj',
+        '/CN=localhost',
+      ].concat(['-keyout', keyFile, '-out', certFile]),
+      { stdio: 'ignore' },
+    );
+    execFileSync(
+      'openssl',
+      ['pkcs12', '-export', '-in', certFile, '-inkey', keyFile, '-out', pfxFile, '-passout'].concat(
+        [
+          `file:${passphraseFile}`,
+          '-certpbe',
+          'AES-256-CBC',
+          '-keypbe',
+          'AES-256-CBC',
+          '-macalg',
+          'sha256',
+        ],
+      ),
+      { stdio: 'ignore' },
+    );
+    const server = createListener(
+      (_req, res) => {
+        res.end('secure-pfx');
+      },
+      { pfxFile, passphraseFile },
+    );
+    const port = await listen(server);
+    const body = await new Promise<string>((resolve, reject) => {
+      httpsGet(
+        { host: '127.0.0.1', port, path: '/', ca: readFileSync(certFile), servername: 'localhost' },
+        (res) => {
+          let text = '';
+          res.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
+          res.on('end', () => {
+            resolve(text);
+          });
+        },
+      ).on('error', reject);
+    });
+    expect(body).toBe('secure-pfx');
+
+    const wrong = join(dir, 'wrong.pass');
+    writeFileSync(wrong, 'not-the-passphrase\n');
+    expect(() => createListener(() => undefined, { pfxFile, passphraseFile: wrong })).toThrow(
+      'TLS_PFX_FILE: not a valid PFX bundle, or the passphrase is wrong',
+    );
   });
 });
 

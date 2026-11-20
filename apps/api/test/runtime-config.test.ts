@@ -71,6 +71,20 @@ describe('W1 settings: HTTPS', () => {
     expect(loadConfig({ ...PROD, HOST: '192.168.1.20', ...TLS }).HOST).toBe('192.168.1.20');
   });
 
+  it('accepts a PFX bundle with its passphrase file, never half of it or both kinds', () => {
+    const PFX = {
+      TLS_PFX_FILE: 'C:\\Hospital OS\\data\\certs\\server.pfx',
+      TLS_PFX_PASSPHRASE_FILE: 'C:\\Hospital OS\\data\\certs\\server.pfx.pass',
+    };
+    expect(loadConfig({ ...PROD, HOST: '192.168.1.20', ...PFX }).TLS_PFX_FILE).toBe(
+      PFX.TLS_PFX_FILE,
+    );
+    expect(errorOf(() => loadConfig({ ...DEV, TLS_PFX_FILE: PFX.TLS_PFX_FILE })).message).toContain(
+      'TLS_PFX_FILE / TLS_PFX_PASSPHRASE_FILE: set both or neither',
+    );
+    expect(errorOf(() => loadConfig({ ...DEV, ...PFX, ...TLS })).message).toContain('not both');
+  });
+
   it('allows plain HTTP in production only on loopback (single-computer use)', () => {
     for (const host of ['127.0.0.1', 'localhost', '::1']) {
       expect(loadConfig({ ...PROD, HOST: host }).HOST).toBe(host);

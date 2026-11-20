@@ -138,6 +138,9 @@ const apiSchema = z.object({
   /** PEM certificate and private key for HTTPS. Both or neither. Unset: plain HTTP. */
   TLS_CERT_FILE: optionalPath,
   TLS_KEY_FILE: optionalPath,
+  /** Alternative to PEM files: a PKCS#12 bundle (what Windows exports) and its passphrase file. */
+  TLS_PFX_FILE: optionalPath,
+  TLS_PFX_PASSPHRASE_FILE: optionalPath,
   /** Also append logs (same redaction) to this file. Unset: stdout only. */
   LOG_FILE: optionalPath,
   /**
@@ -215,9 +218,13 @@ export function loadConfig(raw: RawEnv): ApiConfig {
       problems.push(`DATABASE_URL: production must use ${PRODUCTION_DATABASE}`);
     }
     // Staff passwords, tokens and patient data must never cross the network in clear text.
-    if (!LOOPBACK_HOSTS.includes(config.HOST) && config.TLS_CERT_FILE === undefined) {
+    if (
+      !LOOPBACK_HOSTS.includes(config.HOST) &&
+      config.TLS_CERT_FILE === undefined &&
+      config.TLS_PFX_FILE === undefined
+    ) {
       problems.push(
-        'TLS_CERT_FILE: production on a network address requires HTTPS (TLS_CERT_FILE and TLS_KEY_FILE)',
+        'TLS_CERT_FILE: production on a network address requires HTTPS (TLS_CERT_FILE and TLS_KEY_FILE, or TLS_PFX_FILE)',
       );
     }
   } else if (database === PRODUCTION_DATABASE) {
@@ -225,6 +232,12 @@ export function loadConfig(raw: RawEnv): ApiConfig {
   }
   if ((config.TLS_CERT_FILE === undefined) !== (config.TLS_KEY_FILE === undefined)) {
     problems.push('TLS_CERT_FILE / TLS_KEY_FILE: set both or neither');
+  }
+  if ((config.TLS_PFX_FILE === undefined) !== (config.TLS_PFX_PASSPHRASE_FILE === undefined)) {
+    problems.push('TLS_PFX_FILE / TLS_PFX_PASSPHRASE_FILE: set both or neither');
+  }
+  if (config.TLS_PFX_FILE !== undefined && config.TLS_CERT_FILE !== undefined) {
+    problems.push('TLS_PFX_FILE: use either PEM files or a PFX bundle, not both');
   }
   if ((config.CONTROL_PORT === undefined) !== (config.CONTROL_TOKEN_FILE === undefined)) {
     problems.push('CONTROL_PORT / CONTROL_TOKEN_FILE: set both or neither');

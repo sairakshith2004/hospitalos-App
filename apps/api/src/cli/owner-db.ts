@@ -1,3 +1,5 @@
+import { writeSync } from 'node:fs';
+
 import {
   ConfigError,
   MIGRATION_TARGETS,
@@ -34,6 +36,7 @@ export async function openOwnerDatabase(
 }
 
 export function fail(error: unknown): never {
-  process.stderr.write(`${error instanceof Error ? error.message : 'failed'}\n`);
+  // Synchronous: process.exit() would otherwise drop a message still queued for a pipe.
+  writeSync(2, `${error instanceof Error ? error.message : 'failed'}\n`);
   process.exit(1);
 }
