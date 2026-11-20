@@ -321,3 +321,15 @@ full audit log, patient access history. Work lists gained a filter (queue includ
 
 API unit 91/91 (+4 error-mapping cases), database 107/107 (+2 concurrency cases), ops drill 33/33,
 load test 0 errors.
+
+## W7 — Windows packaging (partial; see final status)
+
+- `scripts/package-windows.mjs --with-node` built `release/HospitalOS-0.3.0-rc.1-win-x64.zip`
+  (34.9 MB, 119 entries, SHA-256 in the `.sha256` file next to it). It bundles Node.js v24.20.0,
+  verified against nodejs.org SHASUMS256. PostgreSQL is **not** bundled (KI-33).
+- Verification on macOS: no secrets, keys, data, node_modules or source maps (the verifier caught
+  server source maps, which were then excluded); all required files present; extracted into a clean
+  folder whose path contains a space; the extracted hosctl runs and reports "not set up yet";
+  `.bat` files use CRLF line endings.
+- **Not done:** any run on Windows (KI-32); final delivery report; final recheck of the advisory
+  database before release.
