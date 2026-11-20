@@ -1147,3 +1147,52 @@ fieldset.rx-line legend {
     display: none;
   }
 }
+.bar {
+  height: 10px;
+  background: #eef1f5;
+  border-radius: 999px;
+  overflow: hidden;
+  min-width: 80px;
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--violet));
+  border-radius: 999px;
+}
+.notif-btn {
+  position: relative;
+}
+.notif-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.matrix td,
+.matrix th {
+  text-align: center;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.matrix td:first-child,
+.matrix th:first-child {
+  text-align: left;
+  white-space: nowrap;
+}
+.check {
+  color: var(--success);
+  font-weight: 700;
+}
+.message-body {
+  white-space: pre-wrap;
+}

@@ -35,12 +35,37 @@ const METRIC_LINKS: Record<string, { to: string; any: readonly Permission[] }> =
   outstanding: { to: '/billing', any: ['invoice:read'] },
   active_staff: { to: '/admin/staff', any: ['user:create', 'user:manage', 'user_role:assign'] },
   audit_events_today: { to: '/admin/audit', any: ['audit:read'] },
+  po_awaiting_approval: { to: '/inventory/purchase-orders', any: ['po:create', 'po:approve'] },
+  po_to_receive: { to: '/inventory/purchase-orders', any: ['goods_receipt:create', 'po:approve'] },
+  equipment_maintenance_overdue: {
+    to: '/inventory/equipment',
+    any: ['equipment:manage', 'maintenance:log'],
+  },
+  transfers_in_transit: {
+    to: '/inventory/transfers',
+    any: [
+      'stock_transfer:receive_pharmacy',
+      'stock_transfer:receive_store',
+      'stock_transfer:dispatch_pharmacy',
+      'stock_transfer:dispatch_store',
+    ],
+  },
+  leave_pending: { to: '/hr/leave', any: ['leave:approve'] },
+  attendance_missing_today: { to: '/hr/attendance', any: ['attendance:manage'] },
+  enquiries_new: { to: '/marketing/enquiries', any: ['enquiry:manage'] },
+  campaigns_active: { to: '/marketing/campaigns', any: ['campaign:manage', 'report:marketing'] },
+  enquiries_converted_month: { to: '/marketing/enquiries', any: ['enquiry:manage'] },
 };
 
 const TASK_LINKS: Record<string, string> = {
   follow_ups_due: '/follow-ups',
   my_follow_ups: '/follow-ups',
   open_corrections: '/billing/corrections',
+  discounts_pending: '/finance/approvals',
+  refunds_pending: '/finance/approvals',
+  expenses_pending: '/finance/expenses',
+  my_open_tasks: '/inbox/tasks',
+  unread_messages: '/inbox/messages',
 };
 
 const QUICK_ACTIONS: readonly {

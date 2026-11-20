@@ -27,3 +27,6 @@ export * from './dashboard';
 
 /** The zod instance these schemas use. The app imports it from here (one zod, never two). */
 export { z } from 'zod';
+export * from './finance';
+export * from './inventory';
+export * from './operations';

@@ -45,14 +45,13 @@ import {
   waitFor,
   type Layout,
 } from './runtime';
+import { APP_VERSION as VERSION } from '../version';
 
 /**
  * hosctl: the HospitalOS operations command behind setup.bat, run.bat, stop.bat, backup.bat,
  * restore.bat and health-check.bat. It never deletes hospital data: restores keep the previous
  * database and take a backup first; retention only removes old backup files it created.
  */
-
-const VERSION = '0.2.0';
 
 // Synchronous writes: process.exit() would otherwise drop output still queued for a pipe.
 function say(line = ''): void {

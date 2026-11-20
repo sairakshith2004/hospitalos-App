@@ -25,10 +25,16 @@ export async function fiscalYear(tx: Executor): Promise<number> {
 }
 
 /** Gapless numbers per fiscal year: the counter row is locked until the transaction ends. */
-export async function nextDocumentNumber(
-  tx: Executor,
-  docType: 'invoice' | 'receipt',
-): Promise<string> {
+export type DocumentType = 'invoice' | 'receipt' | 'refund' | 'purchase_order' | 'goods_receipt';
+const DOCUMENT_PREFIX: Record<DocumentType, string> = {
+  invoice: 'INV',
+  receipt: 'RCP',
+  refund: 'RFD',
+  purchase_order: 'PO',
+  goods_receipt: 'GRN',
+};
+
+export async function nextDocumentNumber(tx: Executor, docType: DocumentType): Promise<string> {
   const fy = await fiscalYear(tx);
   await run(
     tx,
@@ -41,7 +47,7 @@ export async function nextDocumentNumber(
          returning next_value - 1 as value`,
     z.object({ value: z.number() }),
   );
-  const prefix = docType === 'invoice' ? 'INV' : 'RCP';
+  const prefix = DOCUMENT_PREFIX[docType];
   return `${prefix}/${fy}-${String((fy + 1) % 100).padStart(2, '0')}/${String(row.value).padStart(6, '0')}`;
 }
 

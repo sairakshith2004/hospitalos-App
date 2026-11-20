@@ -1,5 +1,6 @@
 import {
   appointmentSchema,
+  auditListSchema,
   chartSchema,
   doctorListSchema,
   invoiceListSchema,
@@ -60,6 +61,7 @@ export default function PatientProfile({ params }: { params: Record<string, stri
     { id: 'visits', label: 'Visits' },
     ...(can('patient:read_clinical') ? [{ id: 'chart', label: 'Clinical record' }] : []),
     ...(can('invoice:read') ? [{ id: 'invoices', label: 'Invoices' }] : []),
+    ...(can('audit:read') ? [{ id: 'access', label: 'Access history' }] : []),
   ];
 
   return (
@@ -103,6 +105,8 @@ export default function PatientProfile({ params }: { params: Record<string, stri
         ) : (
           <Spinner />
         )
+      ) : tab === 'access' ? (
+        <AccessHistory patientId={p.id} />
       ) : (
         <PatientInvoices patientId={p.id} />
       )}
@@ -412,6 +416,31 @@ function PatientInvoices({ patientId }: { patientId: string }) {
             align: 'right',
             render: (i) => formatPaise(i.collectablePaise),
           },
+        ]}
+      />
+    </Card>
+  );
+}
+
+function AccessHistory({ patientId }: { patientId: string }) {
+  const list = useApi(
+    (signal) => api(`/patients/${patientId}/access-history`, auditListSchema, { signal }),
+    [patientId],
+  );
+  if (list.state === 'error') return <ErrorBanner message={list.error} onRetry={list.reload} />;
+  if (list.data === undefined) return <Spinner />;
+  return (
+    <Card title="Who opened or changed this record">
+      <DataTable
+        rows={list.data.items}
+        rowKey={(r) => r.id}
+        empty="No recorded access."
+        pageSize={50}
+        columns={[
+          { key: 'at', header: 'When', render: (r) => formatDateTime(r.occurredAt) },
+          { key: 'who', header: 'Staff member', render: (r) => r.actor },
+          { key: 'a', header: 'Action', render: (r) => <span className="mono">{r.action}</span> },
+          { key: 'r', header: 'Reason', render: (r) => r.reason ?? '' },
         ]}
       />
     </Card>

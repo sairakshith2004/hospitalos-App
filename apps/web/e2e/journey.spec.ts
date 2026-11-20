@@ -43,6 +43,7 @@ test('outpatient journey from registration to payment and follow-up', async ({ p
   await selectContaining(page, 'Doctor', 'Demo Doctor');
   await page.getByRole('button', { name: 'Register walk-in' }).click();
   await expect(page.getByRole('heading', { name: 'Patient queue' })).toBeVisible();
+  await page.getByRole('searchbox').fill(name.last);
   await expect(page.getByRole('row', { name: new RegExp(full) })).toBeVisible();
   await signOut(page);
 
@@ -64,6 +65,7 @@ test('outpatient journey from registration to payment and follow-up', async ({ p
   // 11. Nurse records vitals from their queue.
   await signIn(page, 'NUR');
   await page.goto('/queue');
+  await page.getByRole('searchbox').fill(name.last);
   await page
     .getByRole('row', { name: new RegExp(full) })
     .getByRole('link', { name: 'Record vitals' })
@@ -80,6 +82,7 @@ test('outpatient journey from registration to payment and follow-up', async ({ p
   // 6–10. Doctor opens the patient, reviews history and documents the consultation.
   await signIn(page, 'DOC');
   await page.goto('/queue');
+  await page.getByRole('searchbox').fill(name.last);
   await page
     .getByRole('row', { name: new RegExp(full) })
     .getByRole('button', { name: 'Start consultation' })

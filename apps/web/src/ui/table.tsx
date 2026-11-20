@@ -30,13 +30,13 @@ export function DataTable<T>({
   rows: readonly T[];
   columns: readonly Column<T>[];
   rowKey: (row: T) => string;
-  onRowClick?: (row: T) => void;
-  empty?: string;
-  pageSize?: number;
-  caption?: string;
+  onRowClick?: ((row: T) => void) | undefined;
+  empty?: string | undefined;
+  pageSize?: number | undefined;
+  caption?: string | undefined;
   /** Enables a filter box: the text each row is matched against (case-insensitive). */
-  searchText?: (row: T) => string;
-  searchLabel?: string;
+  searchText?: ((row: T) => string) | undefined;
+  searchLabel?: string | undefined;
 }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);

@@ -108,6 +108,8 @@ export default function Invoice({ params }: { params: Record<string, string> }) 
               ['Total', <strong key="t">{formatPaise(i.totalPaise)}</strong>],
               ['Paid', formatPaise(i.paidPaise)],
               ['Pending corrections', formatPaise(i.pendingCorrectionsPaise)],
+              ['Credited (corrections)', formatPaise(i.creditedPaise ?? 0)],
+              ['Refunded', formatPaise(i.refundedPaise ?? 0)],
               ['Collectable now', <strong key="c">{formatPaise(i.collectablePaise)}</strong>],
               ['Issued', formatDateTime(i.issuedAt)],
             ]}

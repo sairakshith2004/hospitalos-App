@@ -535,14 +535,28 @@ describe('billing safety', () => {
     expect(payments).toEqual({ n: 1, s: 1_000 });
   });
 
-  it('offers no credit-note, refund, discount or export endpoint in Release 1', async () => {
+  it('W5 refund and discount endpoints exist but are permission-guarded; credit notes and exports still do not exist', async () => {
+    // Release 1 had none of these; W5 added refunds and discounts with separation of duties
+    // (covered in operations.db.test.ts). A role without the permission is refused outright.
+    const lab = await signedIn(api, ['LAB']);
+    expect(
+      (
+        await request(api.app)
+          .post('/api/v1/invoices/00000000-0000-4000-8000-000000000000/refunds')
+          .set(bearer(lab))
+          .send({})
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(api.app)
+          .post('/api/v1/invoices/00000000-0000-4000-8000-000000000000/discounts')
+          .set(bearer(lab))
+          .send({})
+      ).status,
+    ).toBe(403);
     const fin = await signedIn(api, ['FIN']);
-    for (const path of [
-      '/api/v1/credit-notes',
-      '/api/v1/refunds',
-      '/api/v1/invoices/x/discounts',
-      '/api/v1/invoices/x/export',
-    ]) {
+    for (const path of ['/api/v1/credit-notes', '/api/v1/invoices/x/export']) {
       expect((await request(api.app).post(path).set(bearer(fin)).send({})).status).toBe(404);
     }
   });

@@ -2,7 +2,8 @@ import { correctionListSchema } from '@hospitalos/contracts';
 
 import { api } from '../../lib/api';
 import { formatDateTime, formatPaise, humanize } from '../../lib/format';
-import { useRouter } from '../../lib/router';
+import { Link, useRouter } from '../../lib/router';
+import { usePermissions } from '../../session/session';
 import { useApi } from '../../lib/useApi';
 import { Card, ErrorBanner, PageHeader, Spinner } from '../../ui/core';
 import { DataTable } from '../../ui/table';
@@ -10,6 +11,7 @@ import { DataTable } from '../../ui/table';
 /** Open billing corrections: charges for services cancelled after the invoice was issued. */
 export default function Corrections() {
   const { navigate } = useRouter();
+  const { can } = usePermissions();
   const list = useApi(
     (signal) => api('/billing-corrections', correctionListSchema, { signal }),
     [],
@@ -19,6 +21,13 @@ export default function Corrections() {
       <PageHeader
         title="Billing corrections"
         subtitle="Waiting for a Finance decision. They are not collectable meanwhile."
+        actions={
+          can('credit_note:create') ? (
+            <Link to="/finance/approvals" className="btn btn-primary">
+              Decide in Finance approvals
+            </Link>
+          ) : undefined
+        }
       />
       <Card>
         {list.state === 'error' ? (

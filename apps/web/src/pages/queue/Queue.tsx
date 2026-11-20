@@ -96,6 +96,8 @@ export default function Queue() {
         ) : (
           <DataTable
             caption="Queue"
+            searchLabel="Filter by patient, MRN or doctor"
+            searchText={(a) => `${a.patient.name} ${a.patient.mrn} ${a.doctor.name}`}
             rows={queue.data.items}
             rowKey={(a) => a.id}
             empty="Nobody is waiting."

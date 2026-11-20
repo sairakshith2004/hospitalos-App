@@ -20,6 +20,7 @@ import { AppError } from '../../lib/errors';
 import { addCharge, cancelCharge } from '../billing/billing.core';
 import { ownEncounter } from '../clinical/clinical.service';
 import { doctorIdOf, notFound } from '../shared/access';
+import { notify } from '../shared/ops';
 
 const invalidState = (message: string) => new AppError(422, 'INVALID_STATE', message);
 const nullableNum = z
@@ -389,6 +390,19 @@ export function createLabService(db: Db) {
           entityId: id,
           patientId: o.patient_id,
         });
+        // Tell the ordering doctor; the notification carries no result values.
+        const order = await one(
+          tx,
+          sql`select o.ordered_by, o.order_no, o.encounter_id from lab_orders o where o.id = ${id}`,
+          z.object({ ordered_by: z.uuid(), order_no: z.string(), encounter_id: z.uuid() }),
+        );
+        await notify(
+          tx,
+          order.ordered_by,
+          'lab_result.verified',
+          `Result verified: ${order.order_no}`,
+          `/encounters/${order.encounter_id}`,
+        );
       });
       return labOrderById(db, id);
     },

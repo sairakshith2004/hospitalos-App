@@ -18,6 +18,8 @@ describe('loadMigrations', () => {
       '0002_identity_fixes.sql',
       '0003_reference_data.sql',
       '0004_outpatient.sql',
+      '0005_operations.sql',
+      '0006_catalogue_management.sql',
     ]);
     const [first] = migrations;
     expect(first?.checksum).toBe(checksumOf(first?.sql ?? ''));

@@ -7,6 +7,7 @@ import type { Mailer } from '../mail/mailer';
 import { authenticate } from '../middleware/authenticate';
 import type { SettingsProvider } from '../settings';
 
+import { administrationRouter } from './admin/administration';
 import { staffRouter } from './admin/staff.routes';
 import { createStaffService } from './admin/staff.service';
 import { publicAuthRouter, sessionRouter } from './auth/auth.routes';
@@ -15,16 +16,27 @@ import { webSessionRouter } from './auth/web-session.routes';
 import { billingRouter } from './billing/billing.routes';
 import { createBillingService } from './billing/billing.service';
 import { clinicalRouter } from './clinical/clinical.routes';
+import { commsRouter } from './comms/comms.routes';
+import { createCommsService } from './comms/comms.service';
 import { createClinicalService } from './clinical/clinical.service';
 import { dashboardRouter } from './dashboard/dashboard.routes';
 import { createDashboardService } from './dashboard/dashboard.service';
+import { financeRouter } from './finance/finance.routes';
+import { createFinanceService } from './finance/finance.service';
+import { hrRouter } from './hr/hr.routes';
+import { createHrService } from './hr/hr.service';
+import { inventoryRouter } from './inventory/inventory.routes';
+import { createInventoryService } from './inventory/inventory.service';
 import { labRouter } from './lab/lab.routes';
 import { createLabService } from './lab/lab.service';
+import { createMarketingService } from './marketing/marketing.service';
+import { marketingRouter } from './marketing/marketing.routes';
 import { patientsRouter } from './patients/patients.routes';
 import { createPatientsService } from './patients/patients.service';
 import { pharmacyRouter } from './pharmacy/pharmacy.routes';
 import { createPharmacyService } from './pharmacy/pharmacy.service';
 import { referenceRouter } from './reference/reference.routes';
+import { reportsRouter } from './reports/reports';
 import { createReferenceService } from './reference/reference.service';
 import { schedulingRouter } from './scheduling/scheduling.routes';
 import { createSchedulingService } from './scheduling/scheduling.service';
@@ -114,6 +126,13 @@ export function buildApi(deps: ApiDeps): ApiModules {
       labRouter(createLabService(deps.db)),
       billingRouter(createBillingService(deps.db)),
       dashboardRouter(createDashboardService(deps.db)),
+      financeRouter(createFinanceService(deps.db)),
+      inventoryRouter(createInventoryService(deps.db)),
+      hrRouter(createHrService(deps.db)),
+      marketingRouter(createMarketingService(deps.db)),
+      commsRouter(createCommsService(deps.db)),
+      administrationRouter(deps.db, deps.settings),
+      reportsRouter(deps.db),
     ],
   };
 }

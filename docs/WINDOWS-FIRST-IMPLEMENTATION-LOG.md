@@ -190,3 +190,80 @@ from a real Windows run.
 Dependency added: `@playwright/test` 1.64.1 (root devDependency, published 2026-10-14, Apache-2.0;
 uses the installed Google Chrome, downloads no browser; not in any production build).
 `npm audit --omit=dev`: 0.
+
+## W5 — Business and hospital operations
+
+### Database changes
+
+- `0005_operations.sql`: `invoices.refunded_paise` (CHECK ≤ `paid_paise`), void fields (CHECK: void ⇔
+  time and reason); `invoice_discounts`, `refunds` (separation-of-duties CHECKs, gapless refund
+  numbers), `expenses`; correction decision notes; stock movement kinds `transfer_out/transfer_in`;
+  `suppliers`, `purchase_orders` (+lines, approval by a different person), `goods_receipts` (+lines,
+  append-only, each line tied to its stock movement), `stock_transfers`, `equipment`,
+  `equipment_allocations` and `maintenance_logs` (append-only); `employee_profiles`,
+  `attendance_records`, `leave_requests` (separation of duties), `payroll_records` (frozen once
+  finalized, net = gross − deductions); `campaigns`, `campaign_activities`, `enquiries` (consent
+  flag, conversion only with a patient), `enquiry_follow_ups`; `messages` (+recipients),
+  `notifications`, `notices`, `tasks`. `hos_app` loses UPDATE on every append-only table; no DELETE.
+- `0006_catalogue_management.sql`: `GRANT INSERT` on `stock_items`, `medicine_products`,
+  `ingredients`, `product_ingredients` to `hos_app` — a deliberate, narrow change so authorized staff
+  (`medicine:catalog_manage`) can add catalogue items; existing catalogue rows still cannot be
+  rewritten or deleted by the application role.
+
+### API (all permission-guarded with the canonical codes; all writes audited in the same transaction)
+
+- Finance: discount request/decision (drafts only; issued invoices stay frozen by the existing
+  trigger), refund request/decision (capped by paid − refunded − already requested; approval records
+  the payout), void (issued and unpaid only), correction decision (credit or charge stands; credits
+  now reduce what is collectable and can settle an invoice), expenses (submit/decide), finance
+  summary by IST business day (collections by method, refunds, discounts, credits, outstanding,
+  expenses by category, revenue by source, daily series).
+- Inventory: locations, stock items with usable/expired quantities, low-stock and expiry flags,
+  item detail with batches and the movement ledger; item creation (medicine or general) and
+  reorder/activation; adjustments (never negative; pharmacy vs store permission by location);
+  suppliers; purchase orders (request → approval by someone else → partial/complete goods receipt
+  into batches); transfers (dispatch by the source location's role, receipt by the destination's);
+  equipment registration, allocation history and maintenance log.
+- HR: employees (salary only for `payroll:manage`; salary values never written to the audit trail),
+  updates, attendance roster (no future dates), leave (own request, decision by another person,
+  overlap refused, withdraw), payroll records (draft → finalize; frozen), HR summary.
+- Marketing: campaigns and activities, enquiries/referrals, follow-ups (a contact outcome is refused
+  without recorded consent), conversion linked to a registered patient, marketing summary. No
+  endpoint sends any message.
+- Communication: directory, messages and call requests (`call_request:create`), notifications,
+  notices (`notice:publish`, notifies everyone), tasks, inbox counts. Lab verification now notifies
+  the ordering doctor (no result values in the notification).
+- Administration: settings (operational vs security permissions), departments, role matrix
+  (read-only by design), system health, full audit search, per-patient access history.
+- Reports: operations report (registrations, appointments, visits by department, consultations by
+  doctor, lab orders, dispensing, inventory value/low stock/expiring, staff activity, daily series,
+  average wait).
+- Dashboard: figures for Inventory, HR and Marketing roles; approval and inbox tasks for all.
+
+### Browser
+
+Finance approvals, expenses, finance report; invoice adjustments (discount, refund, void, history);
+stock, stock item (batches, ledger, adjust, transfer), purchase orders (create, approve, receive),
+suppliers, transfers, equipment; staff directory, attendance, leave, payroll; enquiries, campaigns
+(with performance); inbox (messages, call requests, notifications, notices, tasks) and a live header
+bell; operations report; hospital settings, departments, roles & permissions matrix, system health,
+full audit log, patient access history. Work lists gained a filter (queue included).
+
+### Tests run (actual results)
+
+| Check | Result |
+|---|---|
+| API unit / web unit / contracts | 87/87, 3/3, 9/9 |
+| Database tests | 105/105 (+26 in `operations.db.test.ts`: separation of duties for discounts, refunds, expenses, POs and leave; refund/discount caps; frozen issued invoices; DB refuses refunded > paid; goods receipt partial/complete and over-receipt refusal; ledger equals balances; adjustment floor; location-based transfer permissions; equipment; salary visibility and audit redaction; attendance future-date refusal; frozen payroll; consent before contact; message read state and call-request permission; notices and tasks; settings permissions; access history; report = SQL; **11-role × 27-endpoint permission matrix by direct API call**) |
+| Browser E2E (Chrome) | 20/20: session 4, roles 11 (navigation recomputed from canonical permissions for the larger menu), journey 1, operations 4 (discount approval; PO → approval → receipt → stock; leave approval + call request + consent rule; admin pages) |
+| Mobile (`npm run mobile:check`) | 304/304 |
+| Typecheck, ESLint, Prettier, secrets (458 files), `git diff --check` | clean |
+| `npm run audit` | 0 high/critical; production dependencies 0 |
+
+### Not implemented (recorded, not claimed)
+
+- Video meetings (`meeting:create`): no video infrastructure exists; no fake feature was added.
+- Break-glass access (`break_glass:use/review`) and day close (`day_close:run`): canonical
+  permissions exist but no workflow was built in this run.
+- Pharmacy returns (`dispense:return`): not built; dispensing records stay append-only.
+- Custom roles: by design the role matrix is the canonical catalogue (read-only).

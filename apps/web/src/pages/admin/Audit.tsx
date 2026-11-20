@@ -1,34 +1,71 @@
-import { authAuditListSchema } from '@hospitalos/contracts';
+import { auditListSchema } from '@hospitalos/contracts';
 import { useState } from 'react';
 
 import { api } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, hospitalToday } from '../../lib/format';
+import { Link } from '../../lib/router';
 import { useApi } from '../../lib/useApi';
 import { Card, ErrorBanner, PageHeader, Spinner, TextInput, Toolbar } from '../../ui/core';
 import { DataTable } from '../../ui/table';
 
-/** Recent security and account events (sign-ins, lockouts, role and password changes). */
+/** The append-only audit trail: who did what, when, to which record. Times in IST. */
 export default function Audit() {
-  const list = useApi((signal) => api('/admin/audit/auth', authAuditListSchema, { signal }), []);
-  const [filter, setFilter] = useState('');
-  const rows = (list.data?.items ?? []).filter(
-    (r) =>
-      !filter ||
-      `${r.action} ${r.actorLabel ?? ''} ${r.entityType} ${r.reason ?? ''}`
-        .toLowerCase()
-        .includes(filter.toLowerCase()),
+  const [from, setFrom] = useState(hospitalToday());
+  const [to, setTo] = useState(hospitalToday());
+  const [action, setAction] = useState('');
+  const [entity, setEntity] = useState('');
+  const list = useApi(
+    (s) =>
+      api('/admin/audit', auditListSchema, {
+        query: {
+          from,
+          to,
+          action: action.trim() || undefined,
+          entityType: entity.trim() || undefined,
+          limit: 500,
+        },
+        signal: s,
+      }),
+    [from, to, action, entity],
   );
   return (
     <>
-      <PageHeader title="Audit log" subtitle="Append-only. Times shown in IST." />
+      <PageHeader
+        title="Audit log"
+        subtitle="Append-only. Up to 500 most recent matching events."
+      />
       <Card>
         <Toolbar>
           <TextInput
-            label="Filter"
-            placeholder="Action, actor, reason…"
-            value={filter}
+            label="From"
+            type="date"
+            value={from}
             onChange={(e) => {
-              setFilter(e.target.value);
+              setFrom(e.target.value);
+            }}
+          />
+          <TextInput
+            label="To"
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+            }}
+          />
+          <TextInput
+            label="Action starts with"
+            placeholder="e.g. auth. or patient."
+            value={action}
+            onChange={(e) => {
+              setAction(e.target.value);
+            }}
+          />
+          <TextInput
+            label="Record type"
+            placeholder="e.g. invoice"
+            value={entity}
+            onChange={(e) => {
+              setEntity(e.target.value);
             }}
           />
         </Toolbar>
@@ -38,7 +75,9 @@ export default function Audit() {
           <Spinner />
         ) : (
           <DataTable
-            rows={rows}
+            caption="Audit events"
+            searchText={(r) => `${r.action} ${r.actor} ${r.entityType} ${r.reason ?? ''}`}
+            rows={list.data.items}
             rowKey={(r) => r.id}
             empty="No events."
             pageSize={50}
@@ -55,23 +94,24 @@ export default function Audit() {
                 render: (r) => <span className="mono">{r.action}</span>,
                 sortValue: (r) => r.action,
               },
-              {
-                key: 'who',
-                header: 'Actor',
-                render: (r) =>
-                  r.actorLabel ??
-                  (r.actorUserId ? (
-                    <span className="mono">{r.actorUserId.slice(0, 8)}</span>
-                  ) : (
-                    'system'
-                  )),
-              },
+              { key: 'who', header: 'By', render: (r) => r.actor, sortValue: (r) => r.actor },
               {
                 key: 'e',
                 header: 'Record',
                 render: (r) => `${r.entityType}${r.entityId ? ` ${r.entityId.slice(0, 8)}` : ''}`,
               },
+              {
+                key: 'p',
+                header: 'Patient',
+                render: (r) =>
+                  r.patientId ? <Link to={`/patients/${r.patientId}`}>open</Link> : '',
+              },
               { key: 'r', header: 'Reason', render: (r) => r.reason ?? '' },
+              {
+                key: 'ip',
+                header: 'Address',
+                render: (r) => <span className="mono">{r.ip ?? ''}</span>,
+              },
             ]}
           />
         )}
