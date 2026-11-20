@@ -18,7 +18,11 @@ const PER_ENDPOINT = Number(process.argv[3] ?? 200);
 
 const seeded = execFileSync(process.execPath, ['dist/cli/seed-demo.js', 'test'], {
   cwd: join(root, 'apps', 'api'),
-  env: { PATH: process.env.PATH, NODE_ENV: 'test', TEST_MIGRATION_DATABASE_URL: env.TEST_MIGRATION_DATABASE_URL },
+  env: {
+    PATH: process.env.PATH,
+    NODE_ENV: 'test',
+    TEST_MIGRATION_DATABASE_URL: env.TEST_MIGRATION_DATABASE_URL,
+  },
   encoding: 'utf8',
 });
 const accounts = {};
@@ -96,7 +100,9 @@ for (const [name, tok, path] of scenarios) {
         next += 1;
         const t = performance.now();
         try {
-          const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${tok}`, 'X-App-Platform': 'web' } });
+          const res = await fetch(`${BASE}${path}`, {
+            headers: { Authorization: `Bearer ${tok}`, 'X-App-Platform': 'web' },
+          });
           await res.arrayBuffer();
           if (!res.ok) errors += 1;
         } catch {
