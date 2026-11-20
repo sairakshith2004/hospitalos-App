@@ -74,3 +74,41 @@ from a real Windows run.
 | `npm run mobile:audit` | pass: 5 high from the 2 classified advisories (KI-12) |
 | `scripts/ops-integration-test.sh` (macOS, throwaway PostgreSQL 17.11, install path with a space) | 33/33 (was 28/33: demo seeding bug plus three assertions that `pipefail` made fail even when the expected message appeared) |
 | `git diff --check` | clean |
+
+## W2 — Windows runtime
+
+### Done
+
+- **Operations command `hosctl`** (`apps/api/src/ops/`, compiled to `app\server\ops\hosctl.js`):
+  `setup` (demo or server mode; settings file written once with random secrets, never
+  overwritten; folder ACLs via `icacls`; loopback-only PostgreSQL cluster via `initdb` with
+  scram-sha-256 and data checksums, or `--existing-postgres`; least-privilege roles `hos_owner` /
+  `hos_app`; migrations; reference data; server mode: local CA + server certificate, firewall rule
+  limited to the local subnet on domain/private profiles, interactive first Super Administrator
+  with a password the operator chooses; demo mode: synthetic accounts printed once), `start`
+  (duplicate-instance check, PostgreSQL start, safety backup before pending migrations, log rotation,
+  readiness wait, browser launch), `stop` (graceful stop through the loopback control listener,
+  then `pg_ctl stop -m fast`; data kept), `health`, `backup` (custom-format dump, SHA-256 sidecar,
+  optional AES-256-GCM encryption, verification, retention of its own files only),
+  `verify-backup`, `verify-restore` (restores into a temporary isolated database, checks it, drops
+  it), `restore` (typed confirmation, safety backup first, previous database kept under a new
+  name), `backup-key`, `schedule-backup` (Task Scheduler).
+- **Windows wrappers** `packaging/windows/{setup,run,stop,backup,restore,health-check}.bat`:
+  Windows 10/11 x64 check, bundled-runtime check, quoted `%~dp0` paths (spaces safe), exit codes
+  passed through.
+- **Windows smoke test** `scripts/windows-smoke-test.ps1` and CI job `windows` (`windows-2025`):
+  runs the real `.bat` files with a managed cluster from the runner's PostgreSQL 17 binaries, in a
+  path with spaces: setup, re-run safety, ACL and `pg_hba` checks, run, duplicate start, web app,
+  anonymous API refusal, health, backup, restore drill, stop, port release, confirmation-guarded
+  restore, restart.
+
+### Not done / pending
+
+- **The Windows smoke test and the CI job have never run.** Pushing is outside this run's
+  authority and there is no Windows machine or PowerShell here, so the script was not even
+  parse-checked. Status: **written, unexecuted**. First push of the branch will run it.
+- Bundled runtimes (AD-M-027) are assembled by the W7 package builder, not committed.
+
+### Tests run
+
+- `scripts/ops-integration-test.sh` on macOS: 33/33 (see W1). Proves the hosctl logic, not Windows.
