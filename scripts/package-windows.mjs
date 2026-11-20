@@ -83,7 +83,11 @@ rmSync(stage, { recursive: true, force: true }); // only our own staging folder
 mkdirSync(stage, { recursive: true });
 
 // ------------------------------------------------------------------ application files
-cpSync(join(root, 'apps/api/dist'), join(stage, 'app/server'), { recursive: true });
+// Server source maps are build-time aids (never served; Node ignores them without --enable-source-maps).
+cpSync(join(root, 'apps/api/dist'), join(stage, 'app/server'), {
+  recursive: true,
+  filter: (src) => !src.endsWith('.map'),
+});
 cpSync(join(root, 'apps/web/dist'), join(stage, 'app/web'), { recursive: true });
 const toCrlf = (text) => text.replace(/\r?\n/g, '\r\n');
 for (const f of readdirSync(join(root, 'packaging/windows'))) {
