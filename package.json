@@ -47,6 +47,7 @@
     "check": "npm run secrets:check && npm run typecheck && npm run lint && npm run format:check && npm test"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@types/node": "24.19.2",
     "eslint": "10.13.0",
     "prettier": "3.9.10",

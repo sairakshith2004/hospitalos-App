@@ -112,3 +112,81 @@ from a real Windows run.
 ### Tests run
 
 - `scripts/ops-integration-test.sh` on macOS: 33/33 (see W1). Proves the hosctl logic, not Windows.
+
+## W3 — Browser foundation
+
+### Done
+
+- **Secure browser session (AD-M-029, now implemented):** `POST /api/v1/auth/web/sessions`,
+  `/auth/web/refresh`, `/auth/web/logout` (`apps/api/src/modules/auth/web-session.routes.ts`). The
+  refresh token lives only in an `HttpOnly; SameSite=Strict; Path=/api/v1/auth/web` cookie
+  (`Secure` and `__Secure-` prefix on HTTPS); the access token is returned in the body and kept in
+  JavaScript memory only. Refresh rotates the cookie; reuse of a spent cookie revokes the whole
+  session (existing reuse detection). CSRF: the cookie endpoints require an `Origin` equal to the
+  server's own origin **and** `X-HOS-CSRF: 1`. Every data endpoint still requires the bearer token,
+  so a cookie alone authorizes nothing else. Logout revokes by cookie and clears it. New error code
+  `CSRF_REJECTED`; contract `webSessionSchema`. Mobile keeps keystore tokens (unchanged).
+- **`apps/web`** (React 19, TypeScript, Vite; no new runtime dependency — `zod` is the version the
+  contracts already use): API client with in-memory token, single-flight refresh and idempotency
+  keys; history router; permission-filtered sidebar built from one route table (`src/routes.tsx`);
+  header with patient search, user, roles, department and DEMO DATA badge; shared UI kit (buttons,
+  fields with accessible errors, data table with sorting/paging/filter, modal and confirm dialogs
+  with audited reasons, tabs, toasts, metric tiles, patient banner, error boundary); IST and paise
+  formatting without floating point; code-split pages (one chunk per screen; shared core 99 kB gzip).
+- Role dashboards from `GET /api/v1/dashboard` (server-computed figures only), quick actions and
+  tasks filtered by permission; sign-in, forced password change, forgot/reset, account (profile,
+  change password, sign out everywhere).
+
+## W4 — Clinical and outpatient workflows
+
+### Done (all on the existing R1 API; no business rule changed)
+
+- Patients: search (audited server-side), registration with duplicate-identity warning and explicit
+  confirmation, profile with demographics edit (optimistic version check), allergies, visit
+  history, clinical record (chart), invoices; walk-in check-in.
+- Reception: appointment day list with filters, check-in, cancel (reason), reschedule (slot picker,
+  reason), no-show; booking with department → doctor → live availability; follow-up booking.
+- Queue (reception/doctor/nurse scope decided by the server, auto-refresh); doctor consultation
+  workspace: history review, notes, documented diagnoses, prescriptions with allergy
+  acknowledgement and stock visibility, laboratory orders with charge confirmation, follow-up
+  recommendation, completion, addenda, entered-in-error. No diagnostic suggestions.
+- Nursing: vitals entry (server range checks), nursing session assignments.
+- Pharmacy: queue with filter, dispensing with partial quantities, near-expiry acknowledgement,
+  generic substitution where allowed, close/cancel with reason; FEFO and stock rules stay server-side.
+- Laboratory: worklist, sample collection with unique barcode, reject sample, processing, result
+  entry, verification by a different person (UI and database constraint), return for correction.
+- Billing (W4 part): invoice list, invoice detail, issue, payments (cash/card/UPI/bank, typed rupees
+  parsed to integer paise), printable receipt, corrections list.
+- Administration (existing APIs): staff accounts (create with temporary password, roles with reason,
+  enable/disable), doctor hours and fees, service prices, authentication audit log.
+
+### API changes made for the browser (additive, backward compatible)
+
+- `appointment.encounterId` (optional, nullable) so a doctor can continue a consultation.
+- `encounter.prescriptions[]` and `encounter.labOrders[]` (optional) so the consultation shows what
+  it ordered and its status.
+
+### Bugs found by the new end-to-end tests and fixed
+
+- Nurse vitals page called `GET /appointments/:id`, which nurses may not use (403) — the queue now
+  passes the visit context.
+- Nursing assignment page expected a full object; the API returns `{ id }`.
+- The new encounter summary used a non-existent column (`lab_orders.ordered_at`); caught by the
+  browser run (500), fixed, and covered by a new database assertion.
+- Long work lists needed a filter (patient, MRN, record number) to find today's patient.
+
+### Tests run (actual results, macOS, Chrome via Playwright 1.64.1, PostgreSQL 17.11)
+
+| Check | Result |
+|---|---|
+| API unit / web unit / contracts | 87/87, 3/3, 9/9 |
+| Database tests | 79/79 (+7 web-session cases, +encounter summary and `encounterId` assertions) |
+| Browser E2E `session.spec.ts` | 4/4: generic wrong-password message; reload keeps the session; `document.cookie`, localStorage and sessionStorage hold no token; cookie is HttpOnly/Strict/path-scoped; sign-out survives reload; deep links |
+| Browser E2E `roles.spec.ts` | 11/11: each role's sidebar equals what its canonical permissions unlock; dashboard loads without error; a screen outside the role is refused |
+| Browser E2E `journey.spec.ts` | 1/1: register → duplicate warning → walk-in → nurse assignment → vitals → consultation (note, diagnosis, prescription, CBC order, follow-up, complete) → dispensing → collect/process/results → verification by a second person → doctor sees the result → invoice with consultation, medicine and test lines → issue → UPI payment → receipt → follow-up booked |
+| Mobile app (`npm run mobile:check`) | 304/304, typecheck and lint clean — unchanged by the contract additions |
+| Typecheck, ESLint, Prettier, secrets scan, `git diff --check` | clean |
+
+Dependency added: `@playwright/test` 1.64.1 (root devDependency, published 2026-10-14, Apache-2.0;
+uses the installed Google Chrome, downloads no browser; not in any production build).
+`npm audit --omit=dev`: 0.

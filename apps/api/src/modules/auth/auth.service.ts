@@ -262,7 +262,10 @@ export function createAuthService(deps: AuthServiceDeps) {
     });
   }
 
-  async function refresh(refreshToken: string, meta: RequestMeta): Promise<TokenPair> {
+  async function refresh(
+    refreshToken: string,
+    meta: RequestMeta,
+  ): Promise<TokenPair & { userId: string; sessionId: string }> {
     if (!/^hos_rt_[A-Za-z0-9_-]{43}$/.test(refreshToken)) throw unauthenticated();
     const limits = await settings.get();
     const outcome = await transaction(db, async (tx) => {
@@ -319,7 +322,11 @@ export function createAuthService(deps: AuthServiceDeps) {
       );
       return {
         kind: 'ok' as const,
-        tokens: await issueTokens(tx, token.session_id, limits.access_token_minutes),
+        tokens: {
+          ...(await issueTokens(tx, token.session_id, limits.access_token_minutes)),
+          userId: token.user_id,
+          sessionId: token.session_id,
+        },
       };
     });
     if (outcome.kind !== 'ok') throw unauthenticated();
@@ -339,6 +346,19 @@ export function createAuthService(deps: AuthServiceDeps) {
         entityId: sessionId,
       });
     });
+  }
+
+  /** Browser sign-out by refresh cookie: ends that token's session if it is still live. */
+  async function signOutByRefreshToken(refreshToken: string, meta: RequestMeta): Promise<void> {
+    const row = await maybeOne(
+      db,
+      sql`select s.id as session_id, s.user_id
+            from auth_tokens t join auth_sessions s on s.id = t.session_id
+           where t.token_hash = ${sha256Hex(refreshToken)} and t.kind = 'refresh'
+             and s.revoked_at is null`,
+      z.object({ session_id: z.uuid(), user_id: z.uuid() }),
+    );
+    if (row) await signOut(row.user_id, row.session_id, meta);
   }
 
   async function signOutEverywhere(userId: string, meta: RequestMeta): Promise<number> {
@@ -528,6 +548,7 @@ export function createAuthService(deps: AuthServiceDeps) {
     signIn,
     refresh,
     signOut,
+    signOutByRefreshToken,
     signOutEverywhere,
     changePassword,
     requestPasswordReset,

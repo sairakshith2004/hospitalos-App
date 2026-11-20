@@ -54,6 +54,8 @@ export const appointmentSchema = z.object({
   checkedInAt: timestampSchema.nullable(),
   cancelReason: z.string().nullable(),
   version: z.number().int(),
+  /** The consultation for this visit, once a doctor has started it (not entered-in-error). */
+  encounterId: uuidSchema.nullable().optional(),
 });
 export type Appointment = z.infer<typeof appointmentSchema>;
 export const appointmentListSchema = z.object({ items: z.array(appointmentSchema) });

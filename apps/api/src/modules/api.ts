@@ -11,6 +11,7 @@ import { staffRouter } from './admin/staff.routes';
 import { createStaffService } from './admin/staff.service';
 import { publicAuthRouter, sessionRouter } from './auth/auth.routes';
 import { createAuthService } from './auth/auth.service';
+import { webSessionRouter } from './auth/web-session.routes';
 import { billingRouter } from './billing/billing.routes';
 import { createBillingService } from './billing/billing.service';
 import { clinicalRouter } from './clinical/clinical.routes';
@@ -100,7 +101,7 @@ export function buildApi(deps: ApiDeps): ApiModules {
   const auth = createAuthService(deps);
   const staff = createStaffService(deps.db);
   return {
-    publicRouters: [publicAuthRouter(auth, deps.settings)],
+    publicRouters: [publicAuthRouter(auth, deps.settings), webSessionRouter(auth)],
     gate: [appVersionGate(deps.settings)],
     protectedRouters: [
       sessionRouter(auth),

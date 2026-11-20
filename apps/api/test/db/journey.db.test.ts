@@ -283,6 +283,24 @@ describe('integrated outpatient journey', () => {
       .send({ reason: 'Review after the course', dueFrom, dueTo: dueFrom });
     expect(followUp.status).toBe(201);
 
+    // The consultation lists what it ordered (doctor follow-up and result review), and the
+    // appointment points at its consultation.
+    const reread = encounterSchema.parse(
+      (await request(api.app).get(`/api/v1/encounters/${encounter.id}`).set(bearer(doctor.session)))
+        .body,
+    );
+    expect(reread.labOrders?.map((o) => o.id)).toContain(order.id);
+    expect(reread.labOrders?.find((o) => o.id === order.id)?.status).toBe('ordered');
+    expect(reread.prescriptions?.map((p) => p.id)).toContain(rx.id);
+    const apptNow = appointmentSchema.parse(
+      (
+        await request(api.app)
+          .get(`/api/v1/appointments/${encounter.appointmentId}`)
+          .set(bearer(doctor.session))
+      ).body,
+    );
+    expect(apptNow.encounterId).toBe(encounter.id);
+
     // 7. Medicine availability is visible to the doctor (done above through search).
     expect(pcm.availableQty).toBeGreaterThan(0);
 

@@ -53,6 +53,17 @@ export type TokenPair = z.infer<typeof tokenPairSchema>;
 export const signInResponseSchema = tokenPairSchema.extend({ user: currentUserSchema });
 export type SignInResponse = z.infer<typeof signInResponseSchema>;
 
+/**
+ * Browser session (apps/web, AD-M-029): POST /api/v1/auth/web/sessions and /auth/web/refresh.
+ * The refresh token is an HttpOnly cookie and is never in the body.
+ */
+export const webSessionSchema = z.object({
+  accessToken: tokenPairSchema.shape.accessToken,
+  accessExpiresAt: timestampSchema,
+  user: currentUserSchema,
+});
+export type WebSession = z.infer<typeof webSessionSchema>;
+
 /** POST /api/v1/auth/token: rotate the refresh token. */
 export const refreshRequestSchema = z.strictObject({
   refreshToken: z.string().min(1).max(200),

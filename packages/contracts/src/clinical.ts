@@ -82,6 +82,31 @@ export const encounterSchema = z.object({
       isPrimary: z.boolean(),
     }),
   ),
+  /** Prescriptions written in this consultation (optional for older clients). */
+  prescriptions: z
+    .array(
+      z.object({
+        id: uuidSchema,
+        rxNo: z.string(),
+        status: z.string(),
+        issuedAt: timestampSchema,
+        itemCount: z.number().int(),
+      }),
+    )
+    .optional(),
+  /** Laboratory orders placed in this consultation, with their current status. */
+  labOrders: z
+    .array(
+      z.object({
+        id: uuidSchema,
+        orderNo: z.string(),
+        status: z.string(),
+        priority: z.string(),
+        testName: z.string(),
+        orderedAt: timestampSchema,
+      }),
+    )
+    .optional(),
 });
 export type Encounter = z.infer<typeof encounterSchema>;
 
