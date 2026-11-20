@@ -2,7 +2,7 @@
 
 Approved by the product owner on 2026-11-18 (decisions AD-M-025 to AD-M-033). This document
 describes the target and records what each phase has delivered. **Nothing here has been tested on
-Windows yet**: phase W1 was built and verified on macOS only. Windows compatibility is claimed only
+Windows yet**: phases W1–W7 were built and verified on macOS only. Windows compatibility is claimed only
 after the W2 tests run on a real Windows machine.
 
 ## 1. Target
@@ -88,5 +88,13 @@ Until then, synthetic data only.
 | Phase | Status |
 |---|---|
 | W0 Approval | Done 2026-11-18 |
-| W1 Server readiness | Built and verified on macOS; awaiting owner review |
-| W2 to W6 | Not started |
+| W1 Server readiness | Done (macOS-verified) |
+| W2 Windows runtime | Built; macOS drill 33/33; **Windows run pending** (KI-32) |
+| W3 Browser foundation | Done; secure web session implemented (AD-M-029) |
+| W4 Clinical workflows | Done; browser journey E2E passes |
+| W5 Operations | Done; DB 107/107, E2E 20/20 |
+| W6 Security and reliability | Done (macOS); restore drill and load test recorded |
+| W7 Packaging | ZIP built and verified on macOS; PostgreSQL not bundled (KI-33); Windows acceptance pending |
+
+Details: [WINDOWS-FIRST-IMPLEMENTATION-LOG.md](WINDOWS-FIRST-IMPLEMENTATION-LOG.md), final status:
+[FINAL-DELIVERY-REPORT.md](FINAL-DELIVERY-REPORT.md).
