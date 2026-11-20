@@ -512,6 +512,18 @@ async function main(): Promise<void> {
       say('Without the key, encrypted backups cannot be restored.');
       return;
     }
+    case 'reset-password': {
+      // Administrator-assisted reset (AD-M-033): prompts for the username and the new password.
+      const env = loadConfig(l);
+      process.exitCode = runNode(l, env, join('cli', 'reset-password.js'), [target(env)], true);
+      return;
+    }
+    case 'create-admin': {
+      // First Super Administrator, only while none is active (the command refuses otherwise).
+      const env = loadConfig(l);
+      process.exitCode = runNode(l, env, join('cli', 'bootstrap-admin.js'), [target(env)], true);
+      return;
+    }
     case 'schedule-backup': {
       say(scheduleBackup(l.root, rest[0] ?? '02:00').message);
       return;
@@ -521,7 +533,7 @@ async function main(): Promise<void> {
       return;
     default:
       say(
-        'HospitalOS operations: setup | start | stop | health | backup | verify-backup <file> | verify-restore [file] | restore <file> | backup-key | schedule-backup [HH:MM] | version',
+        'HospitalOS operations: setup | start | stop | health | backup | verify-backup <file> | verify-restore [file] | restore <file> | backup-key | schedule-backup [HH:MM] | reset-password | create-admin | version',
       );
   }
 }
