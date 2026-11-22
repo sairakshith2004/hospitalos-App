@@ -26,7 +26,11 @@ import { provision } from './provision';
 import {
   clusterRunning,
   countMigrations,
+  certificateProblems,
   createCertificates,
+  inspectPfx,
+  listenExposure,
+  installPfx,
   ensureDirs,
   firewallRule,
   freeBytes,
@@ -206,6 +210,38 @@ async function assertDatabaseReachable(url: string, managedCluster: boolean): Pr
   }
 }
 
+/** Validates and installs a hospital-issued PFX (asks for its passphrase). */
+async function importCertificate(l: Layout, file: string, host: string): Promise<void> {
+  if (!existsSync(file)) fail(`certificate file not found: ${file}`);
+  const pfx = readFileSync(file);
+  const passphrase =
+    process.env.HOS_PFX_PASSPHRASE ??
+    (process.stdin.isTTY
+      ? await ask('Passphrase of the certificate file (not shown): ', true)
+      : '');
+  let info;
+  try {
+    info = await inspectPfx(pfx, passphrase);
+  } catch (error) {
+    fail(error instanceof Error ? error.message : 'the certificate could not be read');
+  }
+  const problems = certificateProblems(info, host);
+  if (problems.length > 0)
+    fail(`this certificate cannot be used: ${problems.join('; ')}. Nothing was changed.`);
+  say(
+    `Certificate for ${info.names.join(', ')} issued by "${info.issuer}", valid until ${info.validTo.toISOString().slice(0, 10)}.`,
+  );
+  if (info.selfIssued)
+    say('  Warning: it is self-signed; client computers must trust it explicitly.');
+  const days = Math.floor((info.validTo.getTime() - Date.now()) / 86_400_000);
+  if (days < 30) say(`  Warning: it expires in ${String(days)} days. Plan the renewal now.`);
+  const kept = installPfx(l.certs, pfx, passphrase);
+  say(
+    `Installed as data\\certs\\server.pfx.${kept ? ` Previous certificate kept as ${kept}.` : ''}`,
+  );
+  say('Restart HospitalOS (stop.bat, then run.bat) to use it.');
+}
+
 async function setup(l: Layout, flags: Map<string, string | true>): Promise<void> {
   ensureDirs(l);
   let env: EnvMap;
@@ -317,7 +353,17 @@ async function setup(l: Layout, flags: Map<string, string | true>): Promise<void
       hostname(),
       ...(typeof flags.get('names') === 'string' ? String(flags.get('names')).split(',') : []),
     ].filter(Boolean);
-    say(`  ${createCertificates(l.certs, [...new Set(names)]).message}`);
+    const tlsPfx = flags.get('tls-pfx');
+    if (typeof tlsPfx === 'string') {
+      // A certificate issued by the hospital's trusted CA (preferred for a live pilot).
+      if (existsSync(join(l.certs, 'server.pfx')))
+        say(
+          '  A server certificate already exists; it was kept. Use import-certificate to replace it.',
+        );
+      else await importCertificate(l, tlsPfx, env.HOST ?? '');
+    } else {
+      say(`  ${createCertificates(l.certs, [...new Set(names)]).message}`);
+    }
     if (flags.get('no-firewall') === undefined)
       say(`  ${firewallRule(Number(env.PORT ?? 8443)).message}`);
     say('');
@@ -441,8 +487,21 @@ async function health(l: Layout): Promise<void> {
     const c = new pg.Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 5000 });
     await c.connect();
     await c.query('select 1');
+    // Client PCs must never reach PostgreSQL: only loopback addresses are acceptable.
+    const listen =
+      (await c.query<{ v: string }>(`select current_setting('listen_addresses') as v`)).rows[0]
+        ?.v ?? '';
     await c.end();
     add('Database connection (hos_app)', true, env.DATABASE_ALLOWED_NAMES ?? '');
+    const exposed = listenExposure(listen);
+    add(
+      'PostgreSQL not on the network',
+      exposed === null,
+      exposed === null
+        ? `listen_addresses = '${listen}'`
+        : `listen_addresses = '${listen}' (${exposed}); set it to 'localhost' and restart PostgreSQL`,
+      env.HOSPITALOS_MODE === 'server',
+    );
   } catch {
     add('Database connection (hos_app)', false, 'cannot connect as hos_app');
   }
@@ -595,6 +654,32 @@ async function main(): Promise<void> {
       say('Without the key, encrypted backups cannot be restored.');
       return;
     }
+    case 'migration-check': {
+      // Validation only (read-only); see docs\\DATA-MIGRATION.md. Reports contain patient data.
+      const env = loadConfig(l);
+      const [csv, mapping] = rest;
+      if (!csv || !mapping) fail('usage: migration-check <patients.csv> <mapping.json>');
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, 'Z');
+      const out = join(l.data, 'migration', stamp);
+      process.exitCode = runNode(
+        l,
+        env,
+        join('cli', 'migration-check.js'),
+        [csv, mapping, out],
+        true,
+      );
+      return;
+    }
+    case 'import-certificate': {
+      const env = loadConfig(l);
+      if (env.HOSPITALOS_MODE !== 'server') fail('certificates are used in server mode only');
+      await importCertificate(
+        l,
+        rest[0] ?? fail('usage: import-certificate <file.pfx>'),
+        env.HOST ?? '',
+      );
+      return;
+    }
     case 'reset-password': {
       // Administrator-assisted reset (AD-M-033): prompts for the username and the new password.
       const env = loadConfig(l);
@@ -616,7 +701,7 @@ async function main(): Promise<void> {
       return;
     default:
       say(
-        'HospitalOS operations: setup | start | stop | health | backup | verify-backup <file> | verify-restore [file] | restore <file> | backup-key | schedule-backup [HH:MM] | reset-password | create-admin | version',
+        'HospitalOS operations: setup | start | stop | health | backup | verify-backup <file> | verify-restore [file] | restore <file> | backup-key | schedule-backup [HH:MM] | migration-check <csv> <mapping> | import-certificate <pfx> | reset-password | create-admin | version',
       );
   }
 }

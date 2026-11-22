@@ -1,6 +1,6 @@
 # HospitalOS test report (client demonstration build)
 
-Run on 2026-11-20 on **macOS** (Node 24.20.0, PostgreSQL 17.11, Google Chrome via Playwright
+Run on 2026-11-22 on **macOS** (Node 24.20.0, PostgreSQL 17.11, Google Chrome via Playwright
 1.64.1), against the synthetic test database. **No test has run on Windows** (see the end).
 
 | Suite                                                                                      | Command                                 | Result                                     |
@@ -26,6 +26,15 @@ Run on 2026-11-20 on **macOS** (Node 24.20.0, PostgreSQL 17.11, Google Chrome vi
 - **Permissions:** every one of the 11 roles was checked against 27 operations endpoints by direct
   API calls (the server answers 403 exactly when the role lacks the permission), plus Release 1 role
   probes. Each role's menu equals what its permissions allow.
+- **Cross-user access:** another doctor cannot read, write to, start, complete or cancel a
+  colleague's consultation or prescription; an unassigned nurse cannot open a chart until assigned
+  to that session; reception (no permission) and pharmacy (no care relationship) cannot open charts;
+  one user cannot touch another's notifications; clinical reads are audited.
+- **Certificates:** a CA-issued certificate naming the server is accepted and installed (old one
+  kept); a wrong passphrase, another address or an expired certificate is refused.
+- **Migration check:** synthetic export classified correctly (invalid dates/sex/phone rejected,
+  reused record numbers rejected, same person twice and existing HospitalOS patients flagged for
+  review); the database is unchanged.
 - **Sessions:** after a page reload the user stays signed in, yet no token is readable by scripts or
   stored in the browser; sign-out survives reload; cross-site requests are refused.
 - **Money and stock:** separation of duties for discounts, refunds, expenses and purchase orders;

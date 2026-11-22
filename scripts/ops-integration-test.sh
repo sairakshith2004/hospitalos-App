@@ -106,6 +106,17 @@ expect "one server process listening" "1" "$(lsof -nP -iTCP:$APP_PORT -sTCP:LIST
 H health > "$WORK/health.log" 2>&1 && ok "health check passes" || { bad "health"; cat "$WORK/health.log"; }
 expect "web app served" "200" "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$APP_PORT/")"
 
+grep -q 'PostgreSQL not on the network' "$WORK/health.log" && ok "health check reports PostgreSQL network exposure" || bad "exposure check line"
+
+echo "== migration check (validation only)"
+printf 'HOSP_NO,FIRST,LAST,DOB,GENDER,MOBILE\nS-1,Synth,Migrant,05/03/1980,F,9811122233\nS-2,Synth,Broken,31/02/1980,M,9811122234\n' > "$WORK/export.csv"
+printf '{"fields":{"sourceRecordNo":"HOSP_NO","firstName":"FIRST","lastName":"LAST","dob":"DOB","sex":"GENDER","phone":"MOBILE"},"dobFormat":"DD/MM/YYYY","sexValues":{"M":"male","F":"female"}}' > "$WORK/mapping.json"
+before_patients="$(owner_sql hospitalos_demo 'select count(*) from patients')"
+H migration-check "$WORK/export.csv" "$WORK/mapping.json" > "$WORK/mig.log" 2>&1 && ok "migration-check ran" || { bad "migration-check"; cat "$WORK/mig.log"; }
+grep -q '1 ready, 0 need review, 1 rejected' "$WORK/mig.log" && ok "rows classified (1 ready, 1 rejected)" || { bad "classification"; cat "$WORK/mig.log"; }
+ls "$ROOT"/data/migration/*/reconciliation.md > /dev/null 2>&1 && ok "reconciliation report written" || bad "report"
+expect "nothing imported" "$before_patients" "$(owner_sql hospitalos_demo 'select count(*) from patients')"
+
 echo "== backup, verification, tamper detection"
 H backup > "$WORK/backup.log" 2>&1 && ok "backup created and verified" || { bad "backup"; cat "$WORK/backup.log"; }
 B1="$(ls "$ROOT/data/backups/"*.dump | head -1)"

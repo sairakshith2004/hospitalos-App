@@ -58,6 +58,20 @@ correct. Do not open port 5432 in the firewall.
 
 Setup can be run again safely: it keeps the existing settings and database and only verifies them.
 
+### Pilot (real hospital) server
+
+Real patient data is **not permitted** until every item in `docs\GO-NO-GO.md` is met. For a
+dedicated pilot server, follow `docs\DEDICATED-SERVER.md` and use a certificate issued by the
+hospital's trusted CA:
+
+```
+setup.bat --existing-postgres --mode server --host 192.168.1.20 --tls-pfx D:\certs\hospitalos.pfx
+```
+
+HospitalOS checks the certificate before using it (passphrase, validity dates, that it names the
+server's address). To replace it later: `runtime\node\node.exe app\server\ops\hosctl.js import-certificate <file.pfx>`
+(the previous certificate is kept as a backup).
+
 ## 3. Start, stop, check
 
 | Script             | What it does                                                                                                                                                                                                                                                                 |
@@ -97,7 +111,18 @@ PostgreSQL is in Program Files). Copy backups **off the server** regularly. Rest
 `runtime\node\node.exe app\server\ops\hosctl.js verify-restore`. See `docs\BACKUP-AND-RESTORE.md`.
 Backups were demonstrated on macOS only.
 
-## 7. Troubleshooting
+## 7. Pilot procedures (in `docs\`)
+
+| Document                         | Purpose                                                                             |
+| -------------------------------- | ----------------------------------------------------------------------------------- |
+| `GO-NO-GO.md`                    | Conditions for real patient data, and the current decision (**NO-GO**)              |
+| `DEDICATED-SERVER.md`            | Server configuration checklist                                                      |
+| `DATA-MIGRATION.md`              | Read-only patient-export check (`hosctl migration-check`), review and authorization |
+| `CLINICAL-ACCEPTANCE-TESTING.md` | UAT script and sign-off for hospital staff                                          |
+| `INCIDENT-RESPONSE.md`           | What to do in a security or availability incident                                   |
+| `ROLLBACK-AND-FALLBACK.md`       | Rollback and the paper fallback                                                     |
+
+## 8. Troubleshooting
 
 | Message                                          | Fix                                                                                                                                             |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |

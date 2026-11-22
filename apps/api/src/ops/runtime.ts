@@ -552,3 +552,116 @@ export function readPid(l: Layout): number | null {
   const n = Number(readFileSync(f, 'utf8').trim());
   return Number.isInteger(n) && n > 0 ? n : null;
 }
+
+// ------------------------------------------------------------------ trusted certificates
+
+export type CertificateInfo = Readonly<{
+  subject: string;
+  issuer: string;
+  validFrom: Date;
+  validTo: Date;
+  names: string[];
+  selfIssued: boolean;
+}>;
+
+/**
+ * Opens a PFX with its passphrase and reads the server certificate inside it, by serving it on a
+ * temporary loopback port for one TLS handshake (Node cannot parse PFX into X509 directly).
+ */
+export async function inspectPfx(pfx: Buffer, passphrase: string): Promise<CertificateInfo> {
+  const { createServer } = await import('node:https');
+  const { connect } = await import('node:tls');
+  let server: ReturnType<typeof createServer>;
+  try {
+    server = createServer({ pfx, passphrase, minVersion: 'TLSv1.2' }, (_req, res) => res.end());
+  } catch {
+    throw new Error(
+      'the certificate file could not be opened: wrong passphrase, or not a PFX/PKCS#12 file',
+    );
+  }
+  await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  const address = server.address();
+  const port = typeof address === 'object' && address !== null ? address.port : 0;
+  try {
+    return await new Promise<CertificateInfo>((resolveInfo, reject) => {
+      const socket = connect(
+        { host: '127.0.0.1', port, rejectUnauthorized: false, servername: 'localhost' },
+        () => {
+          const c = socket.getPeerCertificate();
+          socket.end();
+          const names = (c.subjectaltname ?? '')
+            .split(',')
+            .map((s) => s.trim().replace(/^(DNS|IP Address):/, ''))
+            .filter(Boolean);
+          resolveInfo({
+            subject: firstOf(c.subject.CN),
+            issuer: firstOf(c.issuer.CN),
+            validFrom: new Date(c.valid_from),
+            validTo: new Date(c.valid_to),
+            names,
+            selfIssued: JSON.stringify(c.subject) === JSON.stringify(c.issuer),
+          });
+        },
+      );
+      socket.on('error', reject);
+    });
+  } finally {
+    server.close();
+  }
+}
+
+const firstOf = (v: string | string[] | undefined): string =>
+  Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
+
+/** Problems that make a certificate unusable for this server (empty = acceptable). */
+export function certificateProblems(
+  info: CertificateInfo,
+  host: string,
+  now = new Date(),
+): string[] {
+  const problems: string[] = [];
+  if (info.validFrom > now)
+    problems.push(`it is not valid until ${info.validFrom.toISOString().slice(0, 10)}`);
+  if (info.validTo <= now)
+    problems.push(`it expired on ${info.validTo.toISOString().slice(0, 10)}`);
+  if (host !== '' && !info.names.includes(host))
+    problems.push(
+      `it does not name this server's address ${host} (it names: ${info.names.join(', ') || 'nothing'})`,
+    );
+  return problems;
+}
+
+/**
+ * Installs a hospital-issued certificate as data\certs\server.pfx. The current one (if any) is kept
+ * as a dated backup; nothing is deleted. The passphrase file is owner-only.
+ */
+export function installPfx(certs: string, pfx: Buffer, passphrase: string): string | null {
+  mkdirSync(certs, { recursive: true });
+  const target = join(certs, 'server.pfx');
+  let kept: string | null = null;
+  if (existsSync(target)) {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, 'Z');
+    kept = join(certs, `server.pfx.${stamp}.bak`);
+    renameSync(target, kept);
+    const pass = join(certs, 'server.pfx.pass');
+    if (existsSync(pass)) renameSync(pass, `${pass}.${stamp}.bak`);
+  }
+  writeFileSync(target, pfx, { mode: 0o600 });
+  writeFileSync(join(certs, 'server.pfx.pass'), `${passphrase}\n`, { mode: 0o600 });
+  return kept;
+}
+
+/** Why a listen_addresses value exposes PostgreSQL beyond this computer (null = loopback only). */
+export function listenExposure(value: string): string | null {
+  const parts = value
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+  const loopback = new Set(['localhost', '127.0.0.1', '::1']);
+  const open = parts.filter((p) => !loopback.has(p));
+  if (open.length === 0) return null;
+  return open.includes('*') || open.includes('0.0.0.0') || open.includes('::')
+    ? 'listens on every network address'
+    : `also listens on ${open.join(', ')}`;
+}

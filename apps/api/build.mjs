@@ -21,6 +21,7 @@ const entryPoints = [
   'cli/seed-demo.ts',
   'cli/stop-server.ts',
   'ops/hosctl.ts',
+  'cli/migration-check.ts',
 ].map((file) => join(src, file));
 
 rmSync(out, { recursive: true, force: true });

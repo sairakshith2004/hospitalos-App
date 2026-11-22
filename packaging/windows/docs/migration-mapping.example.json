@@ -1,0 +1,16 @@
+{
+  "fields": {
+    "sourceRecordNo": "HOSP_NO",
+    "firstName": "FIRST_NAME",
+    "lastName": "LAST_NAME",
+    "dob": "DATE_OF_BIRTH",
+    "sex": "GENDER",
+    "phone": "MOBILE",
+    "email": "EMAIL",
+    "address": "ADDRESS",
+    "bloodGroup": "BLOOD_GROUP"
+  },
+  "dobFormat": "DD/MM/YYYY",
+  "sexValues": { "M": "male", "F": "female", "O": "other", "U": "unknown" },
+  "stripPhonePrefix": "91"
+}
