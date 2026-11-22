@@ -128,6 +128,7 @@ Backups were demonstrated on macOS only.
 
 | Document                         | Purpose                                                                             |
 | -------------------------------- | ----------------------------------------------------------------------------------- |
+| `CERTIFICATE-REQUIREMENTS.md`    | Exactly what HTTPS certificate IT must issue, and how to install it                 |
 | `GO-NO-GO.md`                    | Conditions for real patient data, and the current decision (**NO-GO**)              |
 | `DEDICATED-SERVER.md`            | Server configuration checklist                                                      |
 | `DATA-MIGRATION.md`              | Read-only patient-export check (`hosctl migration-check`), review and authorization |

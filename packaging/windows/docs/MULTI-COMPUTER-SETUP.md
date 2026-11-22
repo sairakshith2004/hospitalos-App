@@ -1,5 +1,7 @@
 # Using HospitalOS from several computers
 
+Certificate specification for IT: `CERTIFICATE-REQUIREMENTS.md`.
+
 One Windows computer runs HospitalOS and its database. Other computers use Edge or Chrome over the
 hospital network. Nothing is installed on them except the hospital certificate.
 

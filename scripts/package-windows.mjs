@@ -311,6 +311,7 @@ const required = [
   'docs/BACKUP-AND-RESTORE.md',
   'docs/TROUBLESHOOTING.md',
   'docs/GO-NO-GO.md',
+  'docs/CERTIFICATE-REQUIREMENTS.md',
   'docs/MASTER-DATA-SETUP.md',
   'ROLE-PERMISSION-REPORT.md',
   'docs/INCIDENT-RESPONSE.md',

@@ -333,3 +333,32 @@ load test 0 errors.
   `.bat` files use CRLF line endings.
 - **Not done:** any run on Windows (KI-32); final delivery report; final recheck of the advisory
   database before release.
+
+## Day 1 of the 72-hour deployment sprint — verification (2026-11-23)
+
+Decisions: multiple Windows PCs, one central Windows server, one PostgreSQL database, no legacy
+records, registration at reception. Repository re-inspected (not taken from earlier reports): branch
+`feat/windows-w1-server-readiness`, clean tree, in sync with GitHub, CI green on `3aaded1` including
+the Windows job. All Day 1 tasks were already implemented in earlier phases; this run verified each
+against the code and tests and closed one documentation gap.
+
+| # | Day 1 task | Status | Evidence |
+|---|---|---|---|
+| 1 | Windows server-readiness foundation | Done | `hosctl` + `.bat` wrappers; Windows smoke test 26/26 on Windows Server 2025 (CI run 45055159838) |
+| 2 | Blocking dependency and build issues | None open | Build passes (macOS + Windows CI); audit 0 high/critical, production dependencies 0; picomatch advisory withdrawn, not in the production tree or ZIP |
+| 3 | React + Vite frontend foundation | Done | `apps/web`; typecheck, lint, build; code-split pages |
+| 4 | Frontend ↔ Express API | Done | All pages use the real API; browser E2E 20/20 against the compiled server and PostgreSQL |
+| 5 | PostgreSQL connectivity | Done | Managed cluster (Windows CI) or an installed PostgreSQL service (`--existing-postgres`, macOS drill); connectivity check with service guidance before every start |
+| 6 | Secure login, logout, session persistence | Done | HttpOnly SameSite=Strict refresh cookie, in-memory access token, CSRF checks, reload persistence, reuse detection; DB tests and `session.spec.ts` |
+| 7 | Administrator, Receptionist, Doctor dashboards | Done | Server-computed role dashboards (all 11 roles); `roles.spec.ts` |
+| 8 | HTTPS and trusted certificate requirements | Done (documented, tested on macOS) | HTTPS required in production; hospital PFX import with checks; **new** `CERTIFICATE-REQUIREMENTS.md` (SAN, EKU, key, AES-256 PFX, chain, renewal). Windows server-mode HTTPS not yet run |
+| 9 | Clean staging initialization | Done | Staging = demo mode on a separate computer/PostgreSQL (`hospitalos_demo`); production refuses demo data; second installation on one PostgreSQL refused; cross-database restore refused |
+| 10 | Backup and health-check foundations | Done | Verified, encrypted (server mode), second-destination backups; restore drill; health check incl. PostgreSQL network exposure. Windows: backup + restore drill passed in CI |
+
+Tests run today (macOS): build, check (API 95/95, web 3/3, contracts 9/9), database 122/122, browser
+E2E 20/20, mobile 304/304, audit (0 high/critical), ops drill 48/48.
+
+Remaining blockers (Day 2–3 and hospital actions): Windows 11 and an installed PostgreSQL service on
+Windows; server-mode HTTPS/firewall on the real server; LAN workstation testing; hospital master
+data; privacy-notice approval; clinical acceptance; management authorization. Real patient records
+and production registration remain disabled.
