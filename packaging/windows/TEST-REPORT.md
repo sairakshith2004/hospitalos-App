@@ -1,7 +1,7 @@
 # HospitalOS test report (client demonstration build)
 
-Run on 2026-11-22 on **macOS** (Node 24.20.0, PostgreSQL 17.11, Google Chrome via Playwright
-1.64.1), against the synthetic test database. **No test has run on Windows** (see the end).
+Run on 2026-11-22/23 on **macOS** (Node 24.20.0, PostgreSQL 17.11, Google Chrome via Playwright
+1.64.1) and on **Windows Server 2025** (GitHub Actions `windows-2025` runner), synthetic data only.
 
 | Suite                                                                                      | Command                                 | Result                                     |
 | ------------------------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------ |
@@ -50,11 +50,23 @@ Run on 2026-11-22 on **macOS** (Node 24.20.0, PostgreSQL 17.11, Google Chrome vi
   verified backups, tamper detection, a restore drill, encrypted backups, a real restore that keeps
   the previous database, stop with data kept.
 
-## Not tested
+## Windows (GitHub Actions, CI run 45055159838, commit `2d866f8`)
 
-- **Windows:** the `.bat` scripts, Windows certificate creation, firewall, folder permissions and an
-  installed Windows PostgreSQL service have not been executed. A Windows smoke test
-  (`scripts/windows-smoke-test.ps1`) and a CI job exist but have not run. **Windows validation is
-  pending.**
-- Multiple client PCs over a real network, and HTTPS through the Windows-generated certificate.
+| Suite                                                                       | Result                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| API, web and contracts unit tests on Windows                                | 94 passed, 1 skipped (a macOS/Linux-only certificate test) / 3 / 9                                                                                                                                                                                                                                                                                                                               |
+| Production build on Windows                                                 | pass                                                                                                                                                                                                                                                                                                                                                                                             |
+| Smoke test through the real `.bat` files (`scripts/windows-smoke-test.ps1`) | **26 / 26**: setup (managed PostgreSQL cluster, folder ACL with no inherited access, PostgreSQL loopback-only, demo accounts), re-run safety, run, duplicate-start refusal, web app served, anonymous API refused, health check, backup + checksum, restore drill, stop with port released and data kept, restore confirmation, restore keeping the previous database, restart with data present |
+
+The first Windows runs found two problems, both fixed: a test asserting a POSIX file mode, and a
+**real hang** — `setup.bat`/`run.bat` never returned because `postgres.exe` inherited `pg_ctl`'s output
+pipes. Packages built before commit `2d866f8` contain that hang and must not be used.
+
+## Not yet tested on Windows
+
+- Windows 11 (the runner is Windows Server 2025).
+- Setup with an **installed PostgreSQL Windows service** (`--existing-postgres`); the CI test uses a
+  cluster that HospitalOS manages itself. Tested on macOS only.
+- Server mode: HTTPS certificate creation or import, firewall rule, Task Scheduler backups.
+- Other workstations reaching the server over a real hospital LAN.
 - Android device runs of the mobile app.

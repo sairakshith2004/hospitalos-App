@@ -71,3 +71,15 @@ the hospital's master data, privacy-notice approval, clinical acceptance, manage
 
 **Decision: staging deployment only. Live patient registration stays disabled** (no patients may be
 registered in `hospitalos_prod`) until every condition in `GO-NO-GO.md` is met and signed.
+
+## 5. First Windows execution (2026-11-22/23, GitHub Actions `windows-2025`)
+
+The branch was pushed at the owner's request, which ran the Windows CI job for the first time.
+
+| Run | Result | Finding |
+|---|---|---|
+| 45051794096 | Windows job failed in unit tests (93/95) | A new test asserted a POSIX file mode (`0600`); Windows reports `0666`. Test fixed (`f77dc96`) |
+| 45052103515 | Unit tests and build passed; smoke test hung 28 min, cancelled | **Real defect:** `runTool` waited for `'close'`, but `postgres.exe` inherits `pg_ctl start`'s pipes, so `setup.bat` never returned. Fixed to finish on `'exit'` (`2d866f8`); smoke test now limits each script to 5 min and prints its output |
+| 45055159838 | **All jobs passed**; Windows unit 94 + 1 skipped; smoke test **26/26** | — |
+
+All ZIPs built before `2d866f8` contain the hang; the Windows packages were rebuilt.

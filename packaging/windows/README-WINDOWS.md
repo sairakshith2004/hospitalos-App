@@ -5,9 +5,10 @@ computer or on other hospital PCs. All data is in **one PostgreSQL database** on
 PCs never connect to the database, only to the HospitalOS web page.
 
 > **Status — please read.** This is a client-demonstration build (development candidate
-> `0.3.0-rc.1`). It was built and tested on macOS. **It has not yet been run on Windows by its
-> developers** (no Windows machine was available; a Windows automated test is written but has not
-> run). Try it on a spare Windows 11 PC first. Use made-up (synthetic) data only.
+> `0.3.0-rc.1`). Its scripts passed an automated end-to-end test on **Windows Server 2025** (setup,
+> start, health check, backup, restore, stop, restart — 26/26). Not yet tested on Windows: Windows
+> 11, an installed PostgreSQL service, server mode (HTTPS, firewall) and other PCs on a real LAN. Try
+> it on a spare PC first. Use made-up (synthetic) data only.
 
 ## 1. Prerequisites
 

@@ -12,7 +12,7 @@ Any other answer keeps HospitalOS in staging / restricted non-production use wit
 | 5 | Successful backup and restoration | **Met on macOS; not met on Windows / second machine** | IT: restore drill on a second machine |
 | 6 | Clean production database initialized and master data verified (greenfield: no legacy import) | **Not met** — initialization and the master-data API/screens are built and tested on macOS; the hospital's configuration has not been entered or verified | Administrator + department leads (`MASTER-DATA-SETUP.md`) |
 | 6a | Privacy notice approved and published; consent recorded at registration | **Not met** — feature built and tested; notice text needs privacy/legal approval | Privacy officer |
-| 7 | Windows installation and restart tested | **Not met** — no Windows machine was available to the developers | IT: `DEDICATED-SERVER.md`, `scripts/windows-smoke-test.ps1` |
+| 7 | Windows installation and restart tested | **Partly met** — setup, run, health check, backup, restore, stop and restart passed 26/26 on Windows Server 2025 (GitHub CI). Not yet: the hospital's Windows server, an installed PostgreSQL service, server mode (HTTPS, firewall) and LAN workstations | IT: `DEDICATED-SERVER.md`, `scripts/windows-smoke-test.ps1` on the real server |
 | 8 | Outpatient workflow UAT signed off | **Not met** — script provided | Clinical leads (`CLINICAL-ACCEPTANCE-TESTING.md`) |
 | 9 | Privacy and legal approvals | **Not met** | Privacy officer, legal counsel |
 | 10 | Hospital management and clinical authorization | **Not met** | Management, medical superintendent |
