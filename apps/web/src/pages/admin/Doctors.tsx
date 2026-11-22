@@ -1,5 +1,7 @@
 import {
+  departmentListSchema,
   doctorListSchema,
+  staffListSchema,
   doctorSchema,
   scheduleListSchema,
   type Doctor,
@@ -32,11 +34,38 @@ const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 export default function Doctors() {
   const list = useApi((signal) => api('/doctors', doctorListSchema, { signal }), []);
   const [selected, setSelected] = useState<Doctor | null>(null);
+  const [adding, setAdding] = useState(false);
+  const { can } = usePermissions();
+  const toast = useToast();
   return (
     <>
       <PageHeader
         title="Doctors & schedules"
         subtitle="Weekly consulting hours create the appointment slots reception can book."
+        actions={
+          can('schedule:manage') && can('fee:manage') ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setAdding(true);
+              }}
+            >
+              Add doctor
+            </Button>
+          ) : undefined
+        }
+      />
+      <AddDoctorDialog
+        open={adding}
+        existing={list.data?.items ?? []}
+        onClose={() => {
+          setAdding(false);
+        }}
+        onSaved={(d) => {
+          toast.success(`${d.fullName} added. Now set their consulting hours.`);
+          list.reload();
+          setSelected(d);
+        }}
       />
       <div className="grid-2">
         <Card title="Doctors">
@@ -428,6 +457,155 @@ function FeeDialog({
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" busy={busy}>
             Save fee
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function AddDoctorDialog({
+  open,
+  existing,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  existing: readonly Doctor[];
+  onClose: () => void;
+  onSaved: (d: Doctor) => void;
+}) {
+  const staff = useApi((signal) => api('/admin/staff', staffListSchema, { signal }), [], open);
+  const departments = useApi(
+    (signal) => api('/departments', departmentListSchema, { signal }),
+    [],
+    open,
+  );
+  const [v, setV] = useState({
+    userId: '',
+    departmentCode: '',
+    specialty: '',
+    registrationNo: '',
+    slot: '15',
+    fee: '',
+    reason: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const taken = new Set(existing.map((d) => d.fullName));
+  const candidates = (staff.data?.items ?? []).filter(
+    (u) => u.status === 'active' && u.roles.includes('DOC') && !taken.has(u.fullName),
+  );
+  const submit = async (e: SyntheticEvent) => {
+    e.preventDefault();
+    const fee = parseRupeesToPaise(v.fee);
+    if (fee === null) {
+      setError('Enter the consultation fee in rupees (as approved by the hospital).');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const d = await api('/doctors', doctorSchema, {
+        method: 'POST',
+        body: {
+          userId: v.userId,
+          departmentCode: v.departmentCode,
+          specialty: v.specialty.trim(),
+          registrationNo: v.registrationNo.trim(),
+          defaultSlotMinutes: Number(v.slot),
+          consultationFeePaise: fee,
+          reason: v.reason.trim(),
+        },
+      });
+      setV({
+        userId: '',
+        departmentCode: '',
+        specialty: '',
+        registrationNo: '',
+        slot: '15',
+        fee: '',
+        reason: '',
+      });
+      onSaved(d);
+      onClose();
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => {
+    setV({ ...v, [k]: e.target.value });
+  };
+  return (
+    <Modal open={open} title="Add doctor" onClose={onClose} wide>
+      <form onSubmit={(e) => void submit(e)} className="stack">
+        <p className="muted">
+          Create the staff account first (Staff accounts) and grant it the Doctor role.
+        </p>
+        <div className="form-grid">
+          <SelectInput
+            label="Staff account (Doctor role)"
+            required
+            placeholder={candidates.length ? 'Select…' : 'No doctor accounts without a profile'}
+            value={v.userId}
+            onChange={set('userId')}
+            options={candidates.map((u) => ({
+              value: u.id,
+              label: `${u.fullName} (${u.username})`,
+            }))}
+          />
+          <SelectInput
+            label="Department"
+            required
+            placeholder="Select…"
+            value={v.departmentCode}
+            onChange={set('departmentCode')}
+            options={(departments.data?.items ?? [])
+              .filter((d) => d.isClinical)
+              .map((d) => ({ value: d.code, label: d.name }))}
+          />
+          <TextInput label="Specialty" required value={v.specialty} onChange={set('specialty')} />
+          <TextInput
+            label="Medical council registration no."
+            required
+            value={v.registrationNo}
+            onChange={set('registrationNo')}
+          />
+          <TextInput
+            label="Default slot (minutes)"
+            type="number"
+            min={5}
+            max={120}
+            value={v.slot}
+            onChange={set('slot')}
+          />
+          <TextInput
+            label="Consultation fee (₹)"
+            required
+            inputMode="decimal"
+            value={v.fee}
+            onChange={set('fee')}
+          />
+        </div>
+        <TextInput
+          label="Reason (audited)"
+          required
+          minLength={3}
+          value={v.reason}
+          onChange={set('reason')}
+        />
+        {error ? <ErrorBanner message={error} /> : null}
+        <div className="modal-footer">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            type="submit"
+            variant="primary"
+            busy={busy}
+            disabled={!v.userId || !v.departmentCode}
+          >
+            Add doctor
           </Button>
         </div>
       </form>

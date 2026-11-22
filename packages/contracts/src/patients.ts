@@ -22,11 +22,16 @@ export const registerPatientRequestSchema = z.strictObject({
   bloodGroup: z.enum(BLOOD_GROUPS).optional(),
   /** Set after the person confirmed that the possible duplicates are different patients. */
   confirmNotDuplicate: z.boolean().default(false),
+  /**
+   * The privacy-notice version the patient acknowledged. Required by the server whenever the
+   * hospital has configured a privacy notice (Administration → Hospital settings).
+   */
+  privacyNoticeVersion: z.string().trim().min(1).max(20).optional(),
 });
 export type RegisterPatientRequest = z.infer<typeof registerPatientRequestSchema>;
 
 export const updateDemographicsRequestSchema = registerPatientRequestSchema
-  .omit({ confirmNotDuplicate: true })
+  .omit({ confirmNotDuplicate: true, privacyNoticeVersion: true })
   .partial()
   .extend({ version: z.number().int().min(1) });
 export type UpdateDemographicsRequest = z.infer<typeof updateDemographicsRequestSchema>;
@@ -46,6 +51,11 @@ export const patientSummarySchema = z.object({
   bloodGroup: z.string().nullable(),
   version: z.number().int(),
   createdAt: timestampSchema,
+  /** Privacy-notice acknowledgement recorded for this patient (optional for older clients). */
+  consent: z
+    .object({ noticeVersion: z.string(), recordedAt: timestampSchema })
+    .nullable()
+    .optional(),
 });
 export type PatientSummary = z.infer<typeof patientSummarySchema>;
 
@@ -90,3 +100,8 @@ export const visitSummarySchema = z.object({
   departmentName: z.string(),
 });
 export const visitHistorySchema = z.object({ items: z.array(visitSummarySchema) });
+
+/** POST /api/v1/patients/:id/consent: record acknowledgement of the current privacy notice. */
+export const recordConsentRequestSchema = z.strictObject({
+  privacyNoticeVersion: z.string().trim().min(1).max(20),
+});

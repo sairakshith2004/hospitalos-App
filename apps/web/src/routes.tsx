@@ -309,6 +309,12 @@ export const ROUTES: readonly RouteDef[] = [
     nav: { section: 'Administration', label: 'System health', icon: 'pulse' },
   },
   {
+    path: '/admin/lab-tests',
+    any: ['operational_settings:manage'],
+    page: page(() => import('./pages/admin/LabTests')),
+    nav: { section: 'Administration', label: 'Laboratory tests', icon: 'flask' },
+  },
+  {
     path: '/admin/audit',
     any: ['audit:read'],
     page: page(() => import('./pages/admin/Audit')),

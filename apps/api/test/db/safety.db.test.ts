@@ -143,7 +143,10 @@ describe('scheduling safety', () => {
       results.filter((r) => r.status === 409).every((r) => codeOf(r.body) === 'SLOT_UNAVAILABLE'),
     ).toBe(true);
     // The slot is no longer offered.
-    const day = slot.slice(0, 10);
+    // Hospital (IST) date of the slot; its UTC date differs after 18:30 IST.
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(slot),
+    );
     const offered = z
       .object({ slots: z.array(z.object({ start: z.string() })) })
       .parse(
@@ -219,7 +222,10 @@ describe('scheduling safety', () => {
     const next = z.object({ slots: z.array(z.object({ start: z.string() })) }).parse(
       (
         await request(api.app)
-          .get(`/api/v1/doctors/${doctor.doctorId}/availability?date=${slot.slice(0, 10)}`)
+          // The slot's hospital (IST) date, not its UTC date: they differ after 18:30 IST.
+          .get(
+            `/api/v1/doctors/${doctor.doctorId}/availability?date=${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(slot))}`,
+          )
           .set(bearer(rec))
       ).body,
     ).slots[3]?.start;

@@ -17,6 +17,13 @@ hospital network. Nothing is installed on them except the hospital certificate.
      "Remote IP address" scope in Windows Defender Firewall with Advanced Security.
 4. `run.bat`. HospitalOS listens on `https://192.168.1.20:8443`.
 
+### Internal DNS name (recommended)
+
+Ask IT to add a DNS record on the hospital's internal DNS server, e.g. `hospitalos.hospital.local →
+192.168.1.20`, and include it in the certificate (`--names hospitalos.hospital.local` with the local
+CA, or in the certificate your CA issues). Staff then use `https://hospitalos.hospital.local:8443`.
+Never publish this name or port on the internet; HospitalOS is for the internal network only.
+
 ## 2. Each client computer (once)
 
 Trust the hospital certificate so the browser shows a secure connection:

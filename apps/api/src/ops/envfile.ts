@@ -73,7 +73,10 @@ export function newConfig(o: NewConfigOptions): EnvMap {
     HOS_APP_PASSWORD: appPw,
     BACKUP_DIR: j('data', 'backups'),
     BACKUP_RETENTION: '14',
-    BACKUP_ENCRYPTION_KEY_FILE: '',
+    // Production backups are encrypted by default (setup creates the key); demo backups are not.
+    BACKUP_ENCRYPTION_KEY_FILE: o.mode === 'server' ? j('config', 'backup.key') : '',
+    // Second destination (another drive or a NAS share): every backup is copied and re-verified there.
+    BACKUP_COPY_DIR: '',
   };
   if (o.mode === 'server') {
     env.TLS_PFX_FILE = j('data', 'certs', 'server.pfx');

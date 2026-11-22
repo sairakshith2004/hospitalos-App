@@ -1,5 +1,8 @@
 # Data migration plan (patient records)
 
+> **Not needed for a new hospital with no legacy records.** Patients are registered at reception as
+> they arrive. Keep this procedure for a future import (for example from a partner clinic).
+
 **No real patient data may be loaded until the hospital authorizes it in writing** (form at the
 end). Until then: synthetic data only.
 

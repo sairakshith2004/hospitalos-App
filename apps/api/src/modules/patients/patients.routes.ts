@@ -1,4 +1,5 @@
 import {
+  recordConsentRequestSchema,
   patientSearchQuerySchema,
   patientSearchResultSchema,
   patientSummarySchema,
@@ -75,6 +76,23 @@ export function patientsRouter(patients: PatientsService): Router {
     },
   );
 
+  router.post(
+    '/patients/:id/consent',
+    requirePermission('patient:update_demographics'),
+    async (req, res) => {
+      const body = recordConsentRequestSchema.parse(req.body);
+      res.json(
+        patientSummarySchema.parse(
+          await patients.recordConsent(
+            authOf(req),
+            idParam(req.params.id),
+            body.privacyNoticeVersion,
+            metaOf(req),
+          ),
+        ),
+      );
+    },
+  );
   router.post('/patients/:id/allergies', requirePermission('allergy:record'), async (req, res) => {
     const body = recordAllergyRequestSchema.parse(req.body);
     const id = await patients.recordAllergy(authOf(req), idParam(req.params.id), body, metaOf(req));

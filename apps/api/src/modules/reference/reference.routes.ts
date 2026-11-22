@@ -1,4 +1,7 @@
 import {
+  createDoctorRequestSchema,
+  createLabTestRequestSchema,
+  createServiceRequestSchema,
   createScheduleRequestSchema,
   departmentListSchema,
   doctorListSchema,
@@ -29,6 +32,32 @@ export function referenceRouter(reference: ReferenceService): Router {
   router.get('/hospital', async (_req, res) => {
     res.json(hospitalInfoSchema.parse(await reference.hospital()));
   });
+
+  // Master data for a new hospital (greenfield setup). Creating a doctor sets a fee too.
+  router.post(
+    '/doctors',
+    requirePermission('schedule:manage'),
+    requirePermission('fee:manage'),
+    async (req, res) => {
+      const body = createDoctorRequestSchema.parse(req.body);
+      res
+        .status(201)
+        .json(doctorSchema.parse(await reference.createDoctor(authOf(req), body, metaOf(req))));
+    },
+  );
+  router.post('/services', requirePermission('price:manage'), async (req, res) => {
+    const body = createServiceRequestSchema.parse(req.body);
+    res.status(201).json({ id: await reference.createService(authOf(req), body, metaOf(req)) });
+  });
+  router.post(
+    '/lab-tests',
+    requirePermission('operational_settings:manage'),
+    requirePermission('price:manage'),
+    async (req, res) => {
+      const body = createLabTestRequestSchema.parse(req.body);
+      res.status(201).json({ id: await reference.createLabTest(authOf(req), body, metaOf(req)) });
+    },
+  );
 
   router.get('/departments', async (_req, res) => {
     res.json(departmentListSchema.parse({ items: await reference.departments() }));
@@ -126,6 +155,8 @@ export function referenceRouter(reference: ReferenceService): Router {
       'lab:process',
       'lab_result:enter',
       'lab_result:verify',
+      // Administrators maintaining the laboratory catalogue.
+      'operational_settings:manage',
     ]),
     async (_req, res) => {
       res.json(labTestListSchema.parse({ items: await reference.labTests() }));

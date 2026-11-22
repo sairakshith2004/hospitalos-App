@@ -1,4 +1,4 @@
-import { receiptSchema } from '@hospitalos/contracts';
+import { hospitalInfoSchema, receiptSchema } from '@hospitalos/contracts';
 
 import { api } from '../../lib/api';
 import { formatDateTime, formatPaise } from '../../lib/format';
@@ -11,10 +11,12 @@ export default function Receipt({ params }: { params: Record<string, string> }) 
   const id = params.paymentId ?? '';
   const { state } = useSession();
   const r = useApi((signal) => api(`/payments/${id}/receipt`, receiptSchema, { signal }), [id]);
+  const profile = useApi((signal) => api('/hospital', hospitalInfoSchema, { signal }), []);
   if (r.state === 'error') return <ErrorBanner message={r.error} onRetry={r.reload} />;
   if (r.data === undefined) return <Spinner />;
   const x = r.data;
   const demo = state.status === 'signed-in' && state.user.isDemo;
+  const hospital = profile.data ?? (state.status === 'signed-in' ? state.hospital : null);
   return (
     <div className="receipt-page">
       <div className="no-print form-actions">
@@ -29,9 +31,19 @@ export default function Receipt({ params }: { params: Record<string, string> }) 
       </div>
       <article className="receipt">
         <header>
-          <h1>
-            {state.status === 'signed-in' ? (state.hospital?.name ?? 'HospitalOS') : 'HospitalOS'}
-          </h1>
+          <h1>{hospital?.name ?? 'HospitalOS'}</h1>
+          {hospital?.address ? <p>{hospital.address}</p> : null}
+          {hospital?.phone || hospital?.registrationNo || hospital?.gstin ? (
+            <p className="muted">
+              {[
+                hospital.phone,
+                hospital.registrationNo ? `Reg. ${hospital.registrationNo}` : null,
+                hospital.gstin ? `GSTIN ${hospital.gstin}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          ) : null}
           <p>Payment receipt{demo ? ' — DEMO DATA, NOT A REAL RECEIPT' : ''}</p>
         </header>
         <dl className="details">
@@ -68,7 +80,7 @@ export default function Receipt({ params }: { params: Record<string, string> }) 
             <dd>{formatPaise(x.balancePaise)}</dd>
           </div>
         </dl>
-        <footer>Computer-generated receipt.</footer>
+        <footer>{hospital?.receiptFooter ?? 'Computer-generated receipt.'}</footer>
       </article>
     </div>
   );

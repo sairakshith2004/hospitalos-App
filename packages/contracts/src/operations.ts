@@ -385,6 +385,14 @@ export const hospitalSettingsSchema = z.object({
   sessionAbsoluteHours: z.number().int(),
   loginLockoutFailures: z.number().int(),
   loginLockoutMinutes: z.number().int(),
+  address: z.string().nullable(),
+  phone: z.string().nullable(),
+  email: z.string().nullable(),
+  registrationNo: z.string().nullable(),
+  gstin: z.string().nullable(),
+  receiptFooter: z.string().nullable(),
+  privacyNoticeVersion: z.string().nullable(),
+  privacyNoticeText: z.string().nullable(),
 });
 export const operationalSettingsRequestSchema = z.strictObject({
   name: z.string().trim().min(2).max(160).optional(),
@@ -393,6 +401,31 @@ export const operationalSettingsRequestSchema = z.strictObject({
   careWindowAfterDays: z.number().int().min(0).max(365).optional(),
   followUpGraceDays: z.number().int().min(0).max(365).optional(),
   prescriptionValidityDays: z.number().int().min(1).max(365).optional(),
+  address: z.string().trim().min(1).max(300).optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+ ()-]{6,40}$/)
+    .optional(),
+  email: z.email().max(254).optional(),
+  registrationNo: z.string().trim().min(1).max(60).optional(),
+  gstin: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[0-9A-Z]{15}$/, '15 characters')
+    .optional(),
+  receiptFooter: z.string().trim().max(300).optional(),
+  /** Publishing a new notice: both together. Patients then acknowledge the new version. */
+  privacyNotice: z
+    .strictObject({
+      version: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z0-9._-]{1,20}$/, '1–20 letters, digits, . _ -'),
+      text: z.string().trim().min(20).max(5000),
+    })
+    .optional(),
   reason: reasonSchema,
 });
 export const securitySettingsRequestSchema = z.strictObject({

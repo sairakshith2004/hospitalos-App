@@ -204,3 +204,31 @@ describe('PostgreSQL network exposure check', () => {
     expect(listenExposure('localhost,192.168.1.20')).toContain('192.168.1.20');
   });
 });
+
+describe('new installation settings', () => {
+  it('server mode encrypts backups by default; demo mode does not; second destination starts empty', async () => {
+    const { newConfig } = await import('../src/ops/envfile');
+    const server = newConfig({
+      mode: 'server',
+      root: 'C:\\Hospital OS',
+      host: '192.168.1.20',
+      port: 8443,
+      pgPort: 5432,
+      sep: '\\',
+    });
+    const demo = newConfig({
+      mode: 'demo',
+      root: 'C:\\Hospital OS',
+      host: '127.0.0.1',
+      port: 8080,
+      pgPort: 5432,
+      sep: '\\',
+    });
+    expect(server.BACKUP_ENCRYPTION_KEY_FILE).toBe('C:\\Hospital OS\\config\\backup.key');
+    expect(demo.BACKUP_ENCRYPTION_KEY_FILE).toBe('');
+    expect(server.BACKUP_COPY_DIR).toBe('');
+    expect(server.DATABASE_ALLOWED_NAMES).toBe('hospitalos_prod');
+    expect(demo.DATABASE_ALLOWED_NAMES).toBe('hospitalos_demo');
+    expect(server.NODE_ENV).toBe('production');
+  });
+});

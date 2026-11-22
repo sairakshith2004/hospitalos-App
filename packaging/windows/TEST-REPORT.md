@@ -35,6 +35,12 @@ Run on 2026-11-22 on **macOS** (Node 24.20.0, PostgreSQL 17.11, Google Chrome vi
 - **Migration check:** synthetic export classified correctly (invalid dates/sex/phone rejected,
   reused record numbers rejected, same person twice and existing HospitalOS patients flagged for
   review); the database is unchanged.
+- **Greenfield set-up:** doctor profiles only for active staff with the Doctor role and a clinical
+  department; services and laboratory tests (with parameters and reference ranges) created by the
+  permitted roles only, duplicates refused, all audited; hospital profile stored for receipts.
+- **Consent:** once a privacy notice is published, registration without acknowledging that exact
+  version is refused; consent (version, time, recorder) is stored and audited; a new version can be
+  acknowledged later; two patients may share a phone number and get different MRNs.
 - **Sessions:** after a page reload the user stays signed in, yet no token is readable by scripts or
   stored in the browser; sign-out survives reload; cross-site requests are refused.
 - **Money and stock:** separation of duties for discounts, refunds, expenses and purchase orders;

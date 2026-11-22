@@ -1,4 +1,4 @@
-import { serviceListSchema, type serviceSchema } from '@hospitalos/contracts';
+import { departmentListSchema, serviceListSchema, type serviceSchema } from '@hospitalos/contracts';
 import { useState, type SyntheticEvent } from 'react';
 import { z } from 'zod';
 
@@ -10,6 +10,7 @@ import {
   Card,
   ErrorBanner,
   PageHeader,
+  SelectInput,
   Spinner,
   StatusBadge,
   TextInput,
@@ -27,6 +28,7 @@ export default function Services() {
   const list = useApi((signal) => api('/services', serviceListSchema, { signal }), []);
   const [filter, setFilter] = useState('');
   const [editing, setEditing] = useState<Service | null>(null);
+  const [creating, setCreating] = useState(false);
   const rows = (list.data?.items ?? []).filter(
     (s) => !filter || `${s.code} ${s.name}`.toLowerCase().includes(filter.toLowerCase()),
   );
@@ -34,7 +36,27 @@ export default function Services() {
     <>
       <PageHeader
         title="Service catalogue"
-        subtitle="Prices apply to charges created after the change."
+        subtitle="Prices apply to charges created after the change. Laboratory tests are added on the Laboratory tests page."
+        actions={
+          <Button
+            variant="primary"
+            onClick={() => {
+              setCreating(true);
+            }}
+          >
+            New service
+          </Button>
+        }
+      />
+      <NewServiceDialog
+        open={creating}
+        onClose={() => {
+          setCreating(false);
+        }}
+        onSaved={() => {
+          toast.success('Service added.');
+          list.reload();
+        }}
       />
       <Card>
         <Toolbar>
@@ -177,6 +199,119 @@ function PriceDialog({
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" busy={busy}>
             Save price
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function NewServiceDialog({
+  open,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const departments = useApi(
+    (signal) => api('/departments', departmentListSchema, { signal }),
+    [],
+    open,
+  );
+  const [v, setV] = useState({
+    code: '',
+    name: '',
+    kind: 'procedure',
+    departmentCode: '',
+    price: '',
+    reason: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => {
+    setV({ ...v, [k]: e.target.value });
+  };
+  const submit = async (e: SyntheticEvent) => {
+    e.preventDefault();
+    const price = parseRupeesToPaise(v.price);
+    if (price === null) {
+      setError('Enter the approved rate in rupees.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/services', z.object({ id: z.string() }), {
+        method: 'POST',
+        body: {
+          code: v.code.trim(),
+          name: v.name.trim(),
+          kind: v.kind,
+          pricePaise: price,
+          reason: v.reason.trim(),
+          ...(v.departmentCode ? { departmentCode: v.departmentCode } : {}),
+        },
+      });
+      setV({ code: '', name: '', kind: 'procedure', departmentCode: '', price: '', reason: '' });
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open={open} title="New service" onClose={onClose}>
+      <form onSubmit={(e) => void submit(e)} className="stack">
+        <div className="form-grid">
+          <TextInput
+            label="Code"
+            required
+            hint="e.g. PROC-DRESSING"
+            value={v.code}
+            onChange={set('code')}
+          />
+          <TextInput label="Name" required value={v.name} onChange={set('name')} />
+          <SelectInput
+            label="Kind"
+            value={v.kind}
+            onChange={set('kind')}
+            options={[
+              { value: 'procedure', label: 'Procedure' },
+              { value: 'consultation', label: 'Consultation' },
+              { value: 'other', label: 'Other' },
+            ]}
+          />
+          <SelectInput
+            label="Department"
+            placeholder="None"
+            value={v.departmentCode}
+            onChange={set('departmentCode')}
+            options={(departments.data?.items ?? []).map((d) => ({ value: d.code, label: d.name }))}
+          />
+          <TextInput
+            label="Rate (₹)"
+            required
+            inputMode="decimal"
+            value={v.price}
+            onChange={set('price')}
+          />
+        </div>
+        <TextInput
+          label="Reason (audited)"
+          required
+          minLength={3}
+          value={v.reason}
+          onChange={set('reason')}
+        />
+        {error ? <ErrorBanner message={error} /> : null}
+        <div className="modal-footer">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" busy={busy}>
+            Add service
           </Button>
         </div>
       </form>

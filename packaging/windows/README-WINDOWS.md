@@ -53,10 +53,19 @@ correct. Do not open port 5432 in the firewall.
 5. What happens next:
    - **Demo mode** prints the **demo account passwords once** — write them down (see
      `DEMO-LOGINS.md`). They are random; there are no default passwords.
-   - **Server mode** creates the hospital certificate (HTTPS), a firewall rule for the local network,
-     and asks you to create the **first Super Administrator** with your own password.
+   - **Server mode** asks for the **official hospital name**, creates the hospital certificate (HTTPS)
+     or installs yours (`--tls-pfx`), a firewall rule for the local network, the **backup encryption
+     key** (`config\backup.key` — store a copy off the server immediately), and asks you to create
+     the **first Super Administrator** with your own password.
 
 Setup can be run again safely: it keeps the existing settings and database and only verifies them.
+
+### Staging and production are separate computers
+
+Staging (training, synthetic data) runs on a **separate computer with its own PostgreSQL** in demo
+mode. Production runs on the dedicated server in server mode. Setup refuses to put a second
+HospitalOS on a PostgreSQL that already has one, and restore refuses backups from another database.
+Configure the new hospital's master data with `docs\MASTER-DATA-SETUP.md`.
 
 ### Pilot (real hospital) server
 
@@ -107,7 +116,10 @@ Details: `docs\MULTI-COMPUTER-SETUP.md`.
 ## 6. Backups
 
 `backup.bat` uses PostgreSQL's `pg_dump` from the folder in `PG_BIN` (setup fills it in when
-PostgreSQL is in Program Files). Copy backups **off the server** regularly. Restore drill:
+PostgreSQL is in Program Files). In server mode backups are **encrypted** (AES-256-GCM) with
+`config\backup.key`. Set `BACKUP_COPY_DIR` in `config\hospitalos.env` to a **second destination**
+(another drive or a NAS share): every backup is copied there and verified again. Retention:
+`BACKUP_RETENTION` (default 14) in both places. Restore drill:
 `runtime\node\node.exe app\server\ops\hosctl.js verify-restore`. See `docs\BACKUP-AND-RESTORE.md`.
 Backups were demonstrated on macOS only.
 

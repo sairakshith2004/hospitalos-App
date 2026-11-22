@@ -272,7 +272,12 @@ export async function createBackup(o: BackupOptions): Promise<BackupResult> {
   return { file: final, bytes: statSync(final).size, sha256, encrypted: o.key !== undefined };
 }
 
-export type VerifyResult = Readonly<{ sha256: string; tables: number; entries: number }>;
+export type VerifyResult = Readonly<{
+  sha256: string;
+  tables: number;
+  entries: number;
+  database: string | null;
+}>;
 
 /** Decrypts (if needed) into the run folder and returns the path of a plain dump to read. */
 async function plainDump(
@@ -325,7 +330,9 @@ export async function verifyBackup(
         throw new BackupError(`the backup does not contain the ${required} table`);
       }
     }
-    return { sha256: actual, tables: tables.length, entries: lines.length };
+    // The source database is recorded in the archive header (";     dbname: hospitalos_prod").
+    const database = /^;\s+dbname:\s+(\S+)/im.exec(list.stdout)?.[1] ?? null;
+    return { sha256: actual, tables: tables.length, entries: lines.length, database };
   } finally {
     dump.cleanup();
   }

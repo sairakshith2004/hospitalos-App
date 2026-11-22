@@ -103,6 +103,7 @@ for (const f of readdirSync(join(root, 'packaging/windows'))) {
 mkdirSync(join(stage, 'docs'), { recursive: true });
 for (const f of readdirSync(join(root, 'packaging/windows/docs')))
   cpSync(join(root, 'packaging/windows/docs', f), join(stage, 'docs', f));
+cpSync(join(root, 'docs/ROLE-PERMISSION-REPORT.md'), join(stage, 'ROLE-PERMISSION-REPORT.md'));
 writeFileSync(
   join(stage, 'docs', 'hospitalos.env.example'),
   toCrlf(readFileSync(join(root, 'packaging/windows/hospitalos.env.example'), 'utf8')),
@@ -310,6 +311,8 @@ const required = [
   'docs/BACKUP-AND-RESTORE.md',
   'docs/TROUBLESHOOTING.md',
   'docs/GO-NO-GO.md',
+  'docs/MASTER-DATA-SETUP.md',
+  'ROLE-PERMISSION-REPORT.md',
   'docs/INCIDENT-RESPONSE.md',
   'docs/DATA-MIGRATION.md',
   'docs/CLINICAL-ACCEPTANCE-TESTING.md',

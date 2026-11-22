@@ -1,11 +1,16 @@
-import { duplicateWarningSchema, patientSummarySchema } from '@hospitalos/contracts';
+import {
+  duplicateWarningSchema,
+  hospitalInfoSchema,
+  patientSummarySchema,
+} from '@hospitalos/contracts';
 import { useState, type SyntheticEvent } from 'react';
 import type { z } from 'zod';
 
 import { api, ApiError, messageOf } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { Link, useRouter } from '../../lib/router';
-import { Button, Card, ErrorBanner, Notice, PageHeader } from '../../ui/core';
+import { Button, Card, Checkbox, ErrorBanner, Notice, PageHeader } from '../../ui/core';
+import { useApi } from '../../lib/useApi';
 import { useToast } from '../../ui/toast';
 
 import { EMPTY_PATIENT, fieldErrors, patientBody, PatientFields } from './PatientForm';
@@ -20,6 +25,9 @@ export default function RegisterPatient() {
   const [error, setError] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<readonly Candidate[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const hospital = useApi((signal) => api('/hospital', hospitalInfoSchema, { signal }), []);
+  const notice = hospital.data?.privacyNotice ?? null;
+  const [acknowledged, setAcknowledged] = useState(false);
 
   const submit = async (confirmNotDuplicate: boolean) => {
     setBusy(true);
@@ -28,7 +36,11 @@ export default function RegisterPatient() {
     try {
       const patient = await api('/patients', patientSummarySchema, {
         method: 'POST',
-        body: { ...patientBody(value), confirmNotDuplicate },
+        body: {
+          ...patientBody(value),
+          confirmNotDuplicate,
+          ...(notice ? { privacyNoticeVersion: notice.version } : {}),
+        },
       });
       toast.success(`Registered ${patient.firstName} ${patient.lastName} · ${patient.mrn}`);
       navigate(`/patients/${patient.id}`);
@@ -62,6 +74,22 @@ export default function RegisterPatient() {
       <Card>
         <form onSubmit={onSubmit} className="stack">
           <PatientFields value={value} onChange={setValue} errors={errors} />
+          {notice ? (
+            <Notice>
+              <p>
+                <strong>Privacy notice (version {notice.version})</strong> — read or give this to
+                the patient.
+              </p>
+              <p className="message-body">{notice.text}</p>
+              <Checkbox
+                label="The patient (or their guardian) has been given the privacy notice and acknowledges it."
+                checked={acknowledged}
+                onChange={(e) => {
+                  setAcknowledged(e.target.checked);
+                }}
+              />
+            </Notice>
+          ) : null}
           {candidates !== null ? (
             <Notice tone="warning">
               <p>
@@ -92,7 +120,12 @@ export default function RegisterPatient() {
             <Link to="/patients" className="btn btn-secondary">
               Cancel
             </Link>
-            <Button type="submit" variant="primary" busy={busy && candidates === null}>
+            <Button
+              type="submit"
+              variant="primary"
+              busy={busy && candidates === null}
+              disabled={notice !== null && !acknowledged}
+            >
               Register
             </Button>
           </div>

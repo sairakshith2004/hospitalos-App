@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -211,6 +211,42 @@ async function assertDatabaseReachable(url: string, managedCluster: boolean): Pr
 }
 
 /** Validates and installs a hospital-issued PFX (asks for its passphrase). */
+/** A new production database carries a placeholder hospital name: ask for the real one once. */
+async function nameHospital(env: EnvMap, flags: Map<string, string | true>): Promise<void> {
+  const client = new pg.Client({ connectionString: env.MIGRATION_DATABASE_URL });
+  await client.connect();
+  try {
+    const current =
+      (await client.query<{ name: string }>('select name from hospital_settings where id = 1'))
+        .rows[0]?.name ?? '';
+    if (current !== 'HospitalOS Outpatient Hospital') return;
+    const given =
+      typeof flags.get('hospital-name') === 'string'
+        ? String(flags.get('hospital-name'))
+        : process.stdin.isTTY
+          ? (await ask('Official hospital name (shown on screens and receipts): ')).trim()
+          : '';
+    if (given.length < 2) {
+      say(
+        '  Hospital name not set yet: an administrator can set it under Administration → Hospital settings.',
+      );
+      return;
+    }
+    await client.query('begin');
+    await client.query('update hospital_settings set name = $1 where id = 1', [
+      given.slice(0, 160),
+    ]);
+    await client.query(
+      `insert into audit_logs (actor_type, actor_label, action, entity_type, entity_id, changes) values ('system', 'operator:setup', 'settings.hospital_named', 'hospital_settings', '1', $1::jsonb)`,
+      [JSON.stringify({ name: given.slice(0, 160) })],
+    );
+    await client.query('commit');
+    say(`  Hospital name set: ${given}`);
+  } finally {
+    await client.end();
+  }
+}
+
 async function importCertificate(l: Layout, file: string, host: string): Promise<void> {
   if (!existsSync(file)) fail(`certificate file not found: ${file}`);
   const pfx = readFileSync(file);
@@ -286,6 +322,21 @@ async function setup(l: Layout, flags: Map<string, string | true>): Promise<void
         url = `postgres://${encodeURIComponent(user)}:${encodeURIComponent(password)}@127.0.0.1:${pgPort}/postgres`;
       }
       await assertDatabaseReachable(url, false);
+      // A new installation must not share a PostgreSQL with another one: the HospitalOS roles would
+      // already exist with other passwords, and staging credentials must never reach production.
+      const probeClient = new pg.Client({ connectionString: url, connectionTimeoutMillis: 5000 });
+      await probeClient.connect();
+      const taken = await probeClient
+        .query<{ n: number }>(
+          `select count(*)::int as n from pg_roles where rolname in ('hos_owner', 'hos_app')`,
+        )
+        .finally(() => probeClient.end());
+      if ((taken.rows[0]?.n ?? 0) > 0)
+        fail(
+          'this PostgreSQL already holds another HospitalOS installation (its database roles exist). Nothing was changed. ' +
+            'Staging and production must use separate PostgreSQL servers (separate computers). If you are reinstalling the same ' +
+            'installation, restore its config\\hospitalos.env from your backup instead of running setup on a new folder.',
+        );
       const pgBin =
         typeof flags.get('pg-bin') === 'string'
           ? String(flags.get('pg-bin'))
@@ -348,6 +399,16 @@ async function setup(l: Layout, flags: Map<string, string | true>): Promise<void
   say('Reference data loaded (roles, permissions, departments).');
 
   if (env.HOSPITALOS_MODE === 'server') {
+    // Production backups are encrypted: create the key once (never replaced).
+    const keyFile = env.BACKUP_ENCRYPTION_KEY_FILE ?? '';
+    if (keyFile !== '' && !existsSync(keyFile)) {
+      createKeyFile(keyFile);
+      say(`  Backup encryption key created: ${keyFile}`);
+      say(
+        '  >>> Store a copy of this key OFF this computer now (without it, backups cannot be restored).',
+      );
+    }
+    await nameHospital(env, flags);
     const names = [
       env.HOST ?? '',
       hostname(),
@@ -558,6 +619,19 @@ async function backup(l: Layout, flags: Map<string, string | true>): Promise<voi
   );
   const v = await verifyBackup(l.pgBin, b.file, l.run, key);
   say(`Verified: checksum ok, ${String(v.tables)} tables readable.`);
+  const copyDir = env.BACKUP_COPY_DIR ?? '';
+  if (copyDir !== '') {
+    // Second destination: copy the backup and its checksum, then verify the copy there.
+    mkdirSync(copyDir, { recursive: true });
+    const copy = join(copyDir, basename(b.file));
+    copyFileSync(b.file, copy);
+    copyFileSync(`${b.file}.sha256`, `${copy}.sha256`);
+    await verifyBackup(l.pgBin, copy, l.run, key);
+    say(`Copied and verified at the second destination: ${copy}`);
+    const removedCopies = applyRetention(copyDir, Number(env.BACKUP_RETENTION ?? 14));
+    if (removedCopies.length > 0)
+      say(`Retention (second destination): removed ${String(removedCopies.length)} old backup(s).`);
+  }
   const removed = applyRetention(dir, Number(env.BACKUP_RETENTION ?? 14));
   if (removed.length > 0) say(`Retention: removed ${String(removed.length)} old backup(s).`);
 }
@@ -624,6 +698,13 @@ async function main(): Promise<void> {
       say(
         'A safety backup of the current data is taken first, and the current database is kept under a new name.',
       );
+      // Never across databases: staging backups hold synthetic data, production backups hold real
+      // patients. The source is read from inside the backup, not from its file name.
+      const source = (await verifyBackup(l.pgBin, file, l.run, keyOf(env))).database;
+      if (source !== database)
+        fail(
+          `this backup was taken from ${source ?? 'an unknown database'}, not ${database}. Restoring across databases is refused (synthetic and real data must never mix).`,
+        );
       if (!(await confirm(`Type the database name (${database}) to continue: `, database, flags)))
         fail('restore cancelled: confirmation did not match');
       const r = await replaceWithBackup({

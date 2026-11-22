@@ -50,10 +50,22 @@ const settingsRow = z.object({
   session_absolute_hours: z.number(),
   login_lockout_failures: z.number(),
   login_lockout_minutes: z.number(),
+  address: z.string().nullable(),
+  phone: z.string().nullable(),
+  email: z.string().nullable(),
+  registration_no: z.string().nullable(),
+  gstin: z.string().nullable(),
+  receipt_footer: z.string().nullable(),
+  privacy_notice_version: z.string().nullable(),
+  privacy_notice_text: z.string().nullable(),
 });
 
 async function readSettings(db: Db) {
-  const r = await one(db, sql`select * from hospital_settings where id = 1`, settingsRow);
+  const r = await one(
+    db,
+    sql`select *, email::text as email from hospital_settings where id = 1`,
+    settingsRow,
+  );
   return {
     name: r.name,
     timezone: r.timezone,
@@ -68,6 +80,14 @@ async function readSettings(db: Db) {
     sessionAbsoluteHours: r.session_absolute_hours,
     loginLockoutFailures: r.login_lockout_failures,
     loginLockoutMinutes: r.login_lockout_minutes,
+    address: r.address,
+    phone: r.phone,
+    email: r.email,
+    registrationNo: r.registration_no,
+    gstin: r.gstin,
+    receiptFooter: r.receipt_footer,
+    privacyNoticeVersion: r.privacy_notice_version,
+    privacyNoticeText: r.privacy_notice_text,
   };
 }
 
@@ -107,14 +127,29 @@ export function administrationRouter(db: Db, settings: SettingsProvider): Router
                    care_window_before_days = coalesce(${changes.careWindowBeforeDays ?? null}::int, care_window_before_days),
                    care_window_after_days = coalesce(${changes.careWindowAfterDays ?? null}::int, care_window_after_days),
                    follow_up_grace_days = coalesce(${changes.followUpGraceDays ?? null}::int, follow_up_grace_days),
-                   prescription_validity_days = coalesce(${changes.prescriptionValidityDays ?? null}::int, prescription_validity_days)
+                   prescription_validity_days = coalesce(${changes.prescriptionValidityDays ?? null}::int, prescription_validity_days),
+                   address = coalesce(${changes.address ?? null}, address),
+                   phone = coalesce(${changes.phone ?? null}, phone),
+                   email = coalesce(${changes.email ?? null}::citext, email),
+                   registration_no = coalesce(${changes.registrationNo ?? null}, registration_no),
+                   gstin = coalesce(${changes.gstin ?? null}, gstin),
+                   receipt_footer = coalesce(${changes.receiptFooter ?? null}, receipt_footer),
+                   privacy_notice_version = coalesce(${changes.privacyNotice?.version ?? null}, privacy_notice_version),
+                   privacy_notice_text = coalesce(${changes.privacyNotice?.text ?? null}, privacy_notice_text)
              where id = 1`,
         );
+        // The notice text itself is not copied into the audit trail; its version is.
+        const { privacyNotice, ...rest } = changes;
         await writeAudit(tx, userActor(authOf(req).userId), metaOf(req), {
-          action: 'settings.operational_updated',
+          action: privacyNotice
+            ? 'settings.privacy_notice_published'
+            : 'settings.operational_updated',
           entityType: 'hospital_settings',
           entityId: '1',
-          changes,
+          changes: {
+            ...rest,
+            ...(privacyNotice ? { privacyNoticeVersion: privacyNotice.version } : {}),
+          },
           reason,
         });
       });

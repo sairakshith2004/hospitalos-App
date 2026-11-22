@@ -91,6 +91,15 @@ grep -q 'hospitalos_demo: verified' "$WORK/setup2.log" && ok "re-run only verifi
 grep -q "^PG_BIN=$WORK/shims" "$CONF" && ok "PostgreSQL tools folder recorded in the settings" || bad "PG_BIN recorded"
 grep -q '^PG_MANAGED=false' "$CONF" && ok "installed PostgreSQL is not managed (never started/stopped by HospitalOS)" || bad "PG_MANAGED"
 
+echo "== a second installation on the same PostgreSQL is refused before anything is written"
+ROOT2="$WORK/Second install"
+mkdir -p "$ROOT2/app" && cp -R "$REPO/apps/api/dist" "$ROOT2/app/server"
+dbs_before="$(docker exec -e PGPASSWORD="$SUPER_PW" "$NAME" psql -tA -h 127.0.0.1 -U hos_super -d postgres -c 'select count(*) from pg_database')"
+out_of env HOS_HOME="$ROOT2" HOS_PG_SUPERUSER_URL="postgres://hos_super:${SUPER_PW}@127.0.0.1:$PORT/postgres" node "$ROOT2/app/server/ops/hosctl.js" setup --mode demo --existing-postgres --pg-bin "$WORK/shims" > "$WORK/second.log"
+grep -q 'already holds another HospitalOS installation' "$WORK/second.log" && ok "second installation refused with guidance" || { bad "second installation guard"; cat "$WORK/second.log"; }
+[ ! -e "$ROOT2/config/hospitalos.env" ] && ok "no settings written by the refused setup" || bad "settings written"
+expect "no database created" "$dbs_before" "$(docker exec -e PGPASSWORD="$SUPER_PW" "$NAME" psql -tA -h 127.0.0.1 -U hos_super -d postgres -c 'select count(*) from pg_database')"
+
 echo "== PostgreSQL service down: clear message, nothing changed"
 docker pause "$NAME" > /dev/null   # (stop would remove the --rm container)
 out_of H start --no-browser > "$WORK/down.log"
@@ -127,6 +136,24 @@ out_of H verify-backup "$B1" | grep -q 'checksum mismatch' && ok "altered backup
 cp "$WORK/tampered_copy" "$B1"
 H verify-restore "$B1" > "$WORK/vr.log" 2>&1 && ok "restore test into an isolated database" || { bad "verify-restore"; cat "$WORK/vr.log"; }
 expect "isolated restore database removed" "0" "$(owner_sql hospitalos_demo "select count(*) from pg_database where datname like 'hospitalos_restorecheck_%'")"
+
+echo "== second backup destination"
+sed -i.bak "s|^BACKUP_COPY_DIR=.*|BACKUP_COPY_DIR=$WORK/second drive|" "$CONF" && rm -f "$CONF.bak"
+H backup > "$WORK/backup-copy.log" 2>&1 && ok "backup with a second destination" || { bad "backup copy"; cat "$WORK/backup-copy.log"; }
+grep -q 'Copied and verified at the second destination' "$WORK/backup-copy.log" && ok "copy verified at the second destination" || bad "copy verification"
+ls "$WORK/second drive/"*.dump.sha256 > /dev/null 2>&1 && ok "checksum copied too" || bad "copy checksum"
+sed -i.bak "s|^BACKUP_COPY_DIR=.*|BACKUP_COPY_DIR=|" "$CONF" && rm -f "$CONF.bak"
+
+echo "== a backup from another database is refused (staging and production never mix)"
+H stop > /dev/null 2>&1
+docker exec -e PGPASSWORD="$SUPER_PW" "$NAME" psql -q -h 127.0.0.1 -U hos_super -d postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'hospitalos_demo' and pid <> pg_backend_pid()" -c "create database hospitalos_staging template hospitalos_demo" > /dev/null
+FAKE="$ROOT/data/backups/hospitalos_demo_20990101T000000Z_renamed.dump"
+docker exec -e PGPASSWORD="$SUPER_PW" "$NAME" pg_dump --format=custom -h 127.0.0.1 -U hos_super -d hospitalos_staging > "$FAKE"
+(cd "$ROOT/data/backups" && shasum -a 256 "$(basename "$FAKE")" > "$(basename "$FAKE").sha256")
+out_of H restore "$FAKE" --confirm hospitalos_demo > "$WORK/cross.log"
+grep -q 'taken from hospitalos_staging' "$WORK/cross.log" && ok "cross-database restore refused (source read from inside the backup)" || { bad "cross-database guard"; cat "$WORK/cross.log"; }
+rm -f "$FAKE" "$FAKE.sha256"
+H start --no-browser > /dev/null 2>&1 || true
 
 echo "== encrypted backups"
 H backup-key > /dev/null 2>&1 && ok "backup key created"

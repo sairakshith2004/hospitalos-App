@@ -1,6 +1,7 @@
 import {
   appointmentSchema,
   auditListSchema,
+  hospitalInfoSchema,
   chartSchema,
   doctorListSchema,
   invoiceListSchema,
@@ -27,7 +28,7 @@ import {
   StatusBadge,
   TextInput,
 } from '../../ui/core';
-import { Modal } from '../../ui/dialog';
+import { ConfirmDialog, Modal } from '../../ui/dialog';
 import { PatientBanner } from '../../ui/patient';
 import { Tabs } from '../../ui/tabs';
 import { DataTable } from '../../ui/table';
@@ -138,6 +139,9 @@ function Overview({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [allergyOpen, setAllergyOpen] = useState(false);
+  const hospital = useApi((signal) => api('/hospital', hospitalInfoSchema, { signal }), []);
+  const notice = hospital.data?.privacyNotice ?? null;
+  const [consenting, setConsenting] = useState(false);
 
   const save = async (e: SyntheticEvent) => {
     e.preventDefault();
@@ -214,10 +218,53 @@ function Overview({
               ['Address', patient.address ?? '—'],
               ['Blood group', patient.bloodGroup ?? 'Not known'],
               ['Registered', formatDateTime(patient.createdAt)],
+              [
+                'Privacy notice',
+                patient.consent
+                  ? `Version ${patient.consent.noticeVersion} acknowledged ${formatDateTime(patient.consent.recordedAt)}`
+                  : 'No acknowledgement recorded',
+              ],
             ]}
           />
         )}
       </Card>
+      {notice !== null &&
+      patient.consent?.noticeVersion !== notice.version &&
+      can('patient:update_demographics') ? (
+        <Card
+          title={`Privacy notice ${notice.version} not yet acknowledged`}
+          actions={
+            <Button
+              onClick={() => {
+                setConsenting(true);
+              }}
+            >
+              Record acknowledgement
+            </Button>
+          }
+        >
+          <p className="muted">
+            Give the current privacy notice to the patient at their next visit and record it here.
+          </p>
+          <ConfirmDialog
+            open={consenting}
+            title={`Privacy notice ${notice.version}`}
+            message={<p className="message-body">{notice.text}</p>}
+            confirmLabel="Patient acknowledges"
+            onConfirm={async () => {
+              await api(`/patients/${patient.id}/consent`, patientSummarySchema, {
+                method: 'POST',
+                body: { privacyNoticeVersion: notice.version },
+              });
+              toast.success('Acknowledgement recorded.');
+              onSaved();
+            }}
+            onClose={() => {
+              setConsenting(false);
+            }}
+          />
+        </Card>
+      ) : null}
       {can('allergy:record') ? (
         <Card
           title="Allergies"
