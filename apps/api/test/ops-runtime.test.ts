@@ -171,7 +171,9 @@ describe('hospital-issued certificates (import-certificate)', () => {
       const kept = installPfx(certs, pfx, 'example-passphrase');
       expect(kept).toMatch(/server\.pfx\.\d{8}T\d{6}Z\.bak$/);
       expect(existsSync(kept ?? '')).toBe(true);
-      expect(statSync(join(certs, 'server.pfx.pass')).mode & 0o777).toBe(0o600);
+      // POSIX modes only; on Windows the certs folder is protected by setup's icacls ACL.
+      if (process.platform !== 'win32')
+        expect(statSync(join(certs, 'server.pfx.pass')).mode & 0o777).toBe(0o600);
       // The installed file works with the HTTPS listener.
       expect(() =>
         createListener(() => undefined, {
