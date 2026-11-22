@@ -143,7 +143,10 @@ describe('scheduling safety', () => {
       results.filter((r) => r.status === 409).every((r) => codeOf(r.body) === 'SLOT_UNAVAILABLE'),
     ).toBe(true);
     // The slot is no longer offered.
-    const day = slot.slice(0, 10);
+    // Hospital (IST) date of the slot; its UTC date differs after 18:30 IST.
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(slot),
+    );
     const offered = z
       .object({ slots: z.array(z.object({ start: z.string() })) })
       .parse(
@@ -219,7 +222,10 @@ describe('scheduling safety', () => {
     const next = z.object({ slots: z.array(z.object({ start: z.string() })) }).parse(
       (
         await request(api.app)
-          .get(`/api/v1/doctors/${doctor.doctorId}/availability?date=${slot.slice(0, 10)}`)
+          // The slot's hospital (IST) date, not its UTC date: they differ after 18:30 IST.
+          .get(
+            `/api/v1/doctors/${doctor.doctorId}/availability?date=${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(slot))}`,
+          )
           .set(bearer(rec))
       ).body,
     ).slots[3]?.start;
@@ -535,14 +541,28 @@ describe('billing safety', () => {
     expect(payments).toEqual({ n: 1, s: 1_000 });
   });
 
-  it('offers no credit-note, refund, discount or export endpoint in Release 1', async () => {
+  it('W5 refund and discount endpoints exist but are permission-guarded; credit notes and exports still do not exist', async () => {
+    // Release 1 had none of these; W5 added refunds and discounts with separation of duties
+    // (covered in operations.db.test.ts). A role without the permission is refused outright.
+    const lab = await signedIn(api, ['LAB']);
+    expect(
+      (
+        await request(api.app)
+          .post('/api/v1/invoices/00000000-0000-4000-8000-000000000000/refunds')
+          .set(bearer(lab))
+          .send({})
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(api.app)
+          .post('/api/v1/invoices/00000000-0000-4000-8000-000000000000/discounts')
+          .set(bearer(lab))
+          .send({})
+      ).status,
+    ).toBe(403);
     const fin = await signedIn(api, ['FIN']);
-    for (const path of [
-      '/api/v1/credit-notes',
-      '/api/v1/refunds',
-      '/api/v1/invoices/x/discounts',
-      '/api/v1/invoices/x/export',
-    ]) {
+    for (const path of ['/api/v1/credit-notes', '/api/v1/invoices/x/export']) {
       expect((await request(api.app).post(path).set(bearer(fin)).send({})).status).toBe(404);
     }
   });

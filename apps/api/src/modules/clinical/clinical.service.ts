@@ -78,6 +78,33 @@ export async function encounterById(db: Executor, encounterId: string): Promise<
       is_primary: z.boolean(),
     }),
   );
+  // What this consultation ordered, so the doctor can follow it up (and review results).
+  const prescriptions = await many(
+    db,
+    sql`select p.id, p.rx_no, p.status, p.issued_at, (select count(*)::int from prescription_items i where i.prescription_id = p.id) as items
+          from prescriptions p where p.encounter_id = ${encounterId} order by p.issued_at`,
+    z.object({
+      id: z.uuid(),
+      rx_no: z.string(),
+      status: z.string(),
+      issued_at: timestamptz,
+      items: z.number(),
+    }),
+  );
+  const labOrders = await many(
+    db,
+    sql`select o.id, o.order_no, o.status, o.priority, t.name as test_name, o.created_at as ordered_at
+          from lab_orders o join lab_tests t on t.id = o.test_id
+         where o.encounter_id = ${encounterId} order by o.created_at`,
+    z.object({
+      id: z.uuid(),
+      order_no: z.string(),
+      status: z.string(),
+      priority: z.string(),
+      test_name: z.string(),
+      ordered_at: timestamptz,
+    }),
+  );
   return {
     id: e.id,
     encounterNo: e.encounter_no,
@@ -99,6 +126,21 @@ export async function encounterById(db: Executor, encounterId: string): Promise<
       description: d.description,
       code: d.code,
       isPrimary: d.is_primary,
+    })),
+    prescriptions: prescriptions.map((p) => ({
+      id: p.id,
+      rxNo: p.rx_no,
+      status: p.status,
+      issuedAt: p.issued_at,
+      itemCount: p.items,
+    })),
+    labOrders: labOrders.map((o) => ({
+      id: o.id,
+      orderNo: o.order_no,
+      status: o.status,
+      priority: o.priority,
+      testName: o.test_name,
+      orderedAt: o.ordered_at,
     })),
   };
 }

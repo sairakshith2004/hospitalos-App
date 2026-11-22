@@ -30,6 +30,7 @@ export const ERROR_CODES = [
   'PAYMENT_EXCEEDS_BALANCE',
   'CORRECTION_PENDING',
   'INVALID_STATE',
+  'CSRF_REJECTED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -15,8 +15,13 @@ export const invoiceSchema = z.object({
   paidPaise: paiseSchema,
   /** Open corrections for cancelled services: can't be collected while Finance decides (R3). */
   pendingCorrectionsPaise: paiseSchema,
-  /** What may be collected now: total − paid − pending corrections. */
+  /** What may be collected now: total − paid − pending corrections − credits. */
   collectablePaise: paiseSchema,
+  /** Corrections Finance decided as credits (never collectable). */
+  creditedPaise: paiseSchema.optional(),
+  /** Money paid back to the patient (approved refunds). */
+  refundedPaise: paiseSchema.optional(),
+  voidReason: z.string().nullable().optional(),
   issuedAt: timestampSchema.nullable(),
   lines: z.array(
     z.object({

@@ -54,6 +54,7 @@ const appointmentRow = z.object({
   checked_in_at: nullableTimestamptz,
   cancel_reason: z.string().nullable(),
   version: z.number(),
+  encounter_id: z.uuid().nullable(),
 });
 
 const APPOINTMENT_SELECT = sql`select a.id, a.appointment_no, a.kind, a.status,
@@ -61,7 +62,9 @@ const APPOINTMENT_SELECT = sql`select a.id, a.appointment_no, a.kind, a.status,
     a.visit_date::text as visit_date, a.slot_start, a.slot_end, a.token_no,
     p.id as patient_id, p.mrn, p.first_name || ' ' || p.last_name as patient_name,
     dp.id as doctor_id, e.full_name as doctor_name, d.name as department_name,
-    a.checked_in_at, a.cancel_reason, a.version
+    a.checked_in_at, a.cancel_reason, a.version,
+    (select en.id from encounters en where en.appointment_id = a.id and en.status <> 'entered_in_error'
+      order by en.started_at desc limit 1) as encounter_id
   from appointments a
   join patients p on p.id = a.patient_id
   join doctor_profiles dp on dp.id = a.doctor_id
@@ -84,6 +87,7 @@ function toAppointment(r: z.infer<typeof appointmentRow>): Appointment {
     checkedInAt: r.checked_in_at,
     cancelReason: r.cancel_reason,
     version: r.version,
+    encounterId: r.encounter_id,
   };
 }
 

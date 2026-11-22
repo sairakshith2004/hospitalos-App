@@ -113,3 +113,16 @@ native layer only registers the `hospitalos:` scheme and passes the link string 
 |---|---|---|---|
 | KI-24 | Metro's file watcher does not see edits on the development Mac (no watchman; fsevents install script blocked, KI-11) | The Expo dev server must be restarted to show changes | Install watchman or approve fsevents, as a separate approved change |
 | KI-25 | The redesigned UI has been checked on the web preview only; blur, Reanimated springs, keyboard behaviour and TalkBack are unverified on Android | Android visual sign-off pending | Android emulator and phone run (KI-1) |
+| KI-26 | ~~High advisory GHSA-fc5q-39xc-vjpf (`picomatch` ≤4.0.7) in development tooling~~ **Closed 2026-11-20: advisory withdrawn by GitHub on 2026-11-18 15:38 UTC** (`GET https://api.github.com/advisories/GHSA-fc5q-39xc-vjpf` → `withdrawn_at: 2026-11-18T15:38:56Z`, summary "Withdrawn Advisory"). `npm audit` no longer reports it. `picomatch` 4.0.7 is still installed (vitest, tinyglobby, fdir, vite); nothing was upgraded, so this is a withdrawal, **not a fix** | None: it was never in the production tree or the Windows package | The root exception entry was removed from `scripts/mobile-audit-exceptions.json` (the gate reported it as no longer needed). Only repository-authored glob patterns reach `picomatch`; that rule stands. Re-check before packaging (W7) |
+| KI-27 | **Windows compatibility is untested.** Phase W1 was built and verified on macOS only | No Windows claim can be made | W2 runs setup, start, stop and smoke tests on a real Windows machine and a `windows-latest` CI job |
+| KI-28 | `LOG_FILE` has no rotation | The file grows without limit on a long-running server | Rotation or daily files in W2 |
+| KI-30 | ~~`npm run mobile:audit` failed with GHSA-fc5q-39xc-vjpf~~ **Closed 2026-11-20** with the advisory withdrawal (KI-26). The mobile gate passes again: 5 high from the 2 classified advisories (KI-12) only | — | Closed; no mobile change made |
+| KI-29 | `apps/web` main bundle is 292 kB (89 kB gzip), mostly Zod from the shared contracts | Fine on a LAN; worth watching as screens are added | Code-split per module in W3–W4 |
+
+| # | Issue | Impact | Resolution |
+|---|---|---|---|
+| KI-31 | Invoice list and prescription queue load each row with several queries (measured p95 369 ms / 264 ms at 25 concurrent clients; single-user well under 100 ms) | Slower lists under heavy concurrent use | Batch the R1 invoice and prescription readers (one query per child table). Concurrent per-row loading was tried and measured worse |
+| KI-32 | Windows scripts, CI job and smoke test have never run on Windows (no Windows machine; not pushed) | Windows compatibility unproven | First push runs the `windows` CI job; run `scripts/windows-smoke-test.ps1` on a Windows 11 PC |
+| KI-33 | The Windows ZIP does not contain PostgreSQL binaries: EDB publishes no checksum for its binaries ZIP, so they were not bundled unverified | `setup.bat` needs PostgreSQL 17 binaries placed in `runtime\pgsql` (or an installed PostgreSQL) first | Documented in README-FIRST.txt; package builder accepts `--pg-zip` with an operator-verified SHA-256 |
+| KI-34 | Not built in this run: video meetings (no infrastructure), break-glass access, day close, pharmacy returns | Those canonical permissions have no screens | Future phases; nothing fake was added |
+

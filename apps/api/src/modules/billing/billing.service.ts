@@ -28,7 +28,9 @@ export async function invoiceById(db: Executor, id: string): Promise<Invoice> {
     db,
     sql`select i.id, i.invoice_no, i.status, i.appointment_id, i.subtotal_paise, i.discount_paise, i.tax_paise, i.total_paise, i.paid_paise,
                i.issued_at, p.id as patient_id, p.mrn, p.first_name || ' ' || p.last_name as patient_name,
-               coalesce((select sum(amount_paise) from billing_corrections c where c.invoice_id = i.id and c.status = 'open'), 0) as pending
+               coalesce((select sum(amount_paise) from billing_corrections c where c.invoice_id = i.id and c.status = 'open'), 0) as pending,
+               coalesce((select sum(amount_paise) from billing_corrections c where c.invoice_id = i.id and c.status = 'resolved'), 0) as credited,
+               i.refunded_paise, i.void_reason
           from invoices i join patients p on p.id = i.patient_id where i.id = ${id}`,
     z.object({
       id: z.uuid(),
@@ -45,6 +47,9 @@ export async function invoiceById(db: Executor, id: string): Promise<Invoice> {
       mrn: z.string(),
       patient_name: z.string(),
       pending: paise,
+      credited: paise,
+      refunded_paise: paise,
+      void_reason: z.string().nullable(),
     }),
   );
   if (!i) throw notFound();
@@ -88,7 +93,7 @@ export async function invoiceById(db: Executor, id: string): Promise<Invoice> {
   );
   const collectable =
     i.status === 'issued' || i.status === 'partially_paid'
-      ? Math.max(0, i.total_paise - i.paid_paise - i.pending)
+      ? Math.max(0, i.total_paise - i.paid_paise - i.pending - i.credited)
       : 0;
   return {
     id: i.id,
@@ -103,6 +108,9 @@ export async function invoiceById(db: Executor, id: string): Promise<Invoice> {
     paidPaise: i.paid_paise,
     pendingCorrectionsPaise: i.pending,
     collectablePaise: collectable,
+    creditedPaise: i.credited,
+    refundedPaise: i.refunded_paise,
+    voidReason: i.void_reason,
     issuedAt: i.issued_at,
     lines: lines.map((l) => ({
       id: l.id,
@@ -209,7 +217,8 @@ export function createBillingService(db: Db) {
         const i = await maybeOne(
           tx,
           sql`select i.status, i.patient_id, i.total_paise, i.paid_paise,
-                     coalesce((select sum(amount_paise) from billing_corrections c where c.invoice_id = i.id and c.status = 'open'), 0) as pending
+                     coalesce((select sum(amount_paise) from billing_corrections c where c.invoice_id = i.id and c.status = 'open'), 0) as pending,
+                     coalesce((select sum(amount_paise) from billing_corrections c where c.invoice_id = i.id and c.status = 'resolved'), 0) as credited
                 from invoices i where i.id = ${id} for update`,
           z.object({
             status: z.string(),
@@ -217,6 +226,7 @@ export function createBillingService(db: Db) {
             total_paise: paise,
             paid_paise: paise,
             pending: paise,
+            credited: paise,
           }),
         );
         if (!i) throw notFound();
@@ -229,7 +239,7 @@ export function createBillingService(db: Db) {
               : `This invoice is ${i.status.replace('_', ' ')}.`,
           );
         }
-        const outstanding = i.total_paise - i.paid_paise;
+        const outstanding = i.total_paise - i.paid_paise - i.credited;
         const collectable = outstanding - i.pending;
         if (input.amountPaise > collectable) {
           if (i.pending > 0 && input.amountPaise <= outstanding) {
@@ -256,7 +266,7 @@ export function createBillingService(db: Db) {
         const paid = i.paid_paise + input.amountPaise;
         await run(
           tx,
-          sql`update invoices set paid_paise = ${paid}, status = case when ${paid} >= total_paise then 'paid' else 'partially_paid' end,
+          sql`update invoices set paid_paise = ${paid}, status = case when ${paid}::bigint + ${i.credited}::bigint >= total_paise then 'paid' else 'partially_paid' end,
                      version = version + 1 where id = ${id}`,
         );
         await writeAudit(tx, userActor(actor.userId), meta, {
@@ -281,7 +291,7 @@ export function createBillingService(db: Db) {
             amountPaise: input.amountPaise,
             method: input.method,
             receivedAt: payment.received_at,
-            balancePaise: invoice.totalPaise - invoice.paidPaise,
+            balancePaise: invoice.totalPaise - invoice.paidPaise - (invoice.creditedPaise ?? 0),
           },
         };
       });

@@ -1,6 +1,8 @@
 import type { ErrorCode, FieldError } from '@hospitalos/contracts';
 import { ZodError } from 'zod';
 
+import { PG, postgresErrorOf } from '../db/sql';
+
 /** An error the API answers deliberately, with a stable code and a safe message. */
 export class AppError extends Error {
   override name = 'AppError';
@@ -62,6 +64,37 @@ export function toHttpError(error: unknown): HttpError {
     if (error.type.startsWith('charset.') || error.type.startsWith('encoding.')) {
       return { status: 400, code: 'BAD_REQUEST', message: 'The request could not be read.' };
     }
+  }
+  // Database rules that fire because two people acted at the same moment (the services check
+  // first; these are the race-condition backstops). Generic messages: no internals reach the client.
+  const pg = postgresErrorOf(error);
+  if (pg?.code === PG.uniqueViolation) {
+    return {
+      status: 409,
+      code: 'CONFLICT',
+      message: 'This was just changed by someone else. Reload and try again.',
+    };
+  }
+  if (pg?.code === PG.serializationFailure || pg?.code === '40P01') {
+    return {
+      status: 409,
+      code: 'CONFLICT',
+      message: 'Someone else was changing the same record. Try again.',
+    };
+  }
+  if (pg?.code === PG.checkViolation) {
+    return {
+      status: 422,
+      code: 'UNPROCESSABLE',
+      message: "This change is not allowed by the hospital's rules.",
+    };
+  }
+  if (pg?.code === PG.foreignKeyViolation) {
+    return {
+      status: 422,
+      code: 'UNPROCESSABLE',
+      message: 'This refers to a record that does not exist.',
+    };
   }
   return { status: 500, code: 'INTERNAL_ERROR', message: 'Something went wrong.' };
 }

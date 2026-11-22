@@ -17,6 +17,7 @@ import {
   transaction,
   type Db,
   type Executor,
+  nullableTimestamptz,
 } from '../../db/sql';
 import type { AuthContext, RequestMeta } from '../../http/context';
 import { AppError } from '../../lib/errors';
@@ -36,10 +37,13 @@ const patientRow = z.object({
   blood_group: z.string().nullable(),
   version: z.number(),
   created_at: timestamptz,
+  privacy_notice_version: z.string().nullable(),
+  consent_recorded_at: nullableTimestamptz,
 });
 export const PATIENT_SELECT = sql`select p.id, p.mrn, p.first_name, p.last_name, p.dob::text as dob,
     date_part('year', age((now() at time zone 'Asia/Kolkata')::date, p.dob))::int as age_years,
-    p.sex, p.phone, p.email::text as email, p.address, p.blood_group, p.version, p.created_at
+    p.sex, p.phone, p.email::text as email, p.address, p.blood_group, p.version, p.created_at,
+    p.privacy_notice_version, p.consent_recorded_at
   from patients p`;
 
 export function toPatient(r: z.infer<typeof patientRow>): PatientSummary {
@@ -57,6 +61,10 @@ export function toPatient(r: z.infer<typeof patientRow>): PatientSummary {
     bloodGroup: r.blood_group,
     version: r.version,
     createdAt: r.created_at,
+    consent:
+      r.privacy_notice_version && r.consent_recorded_at
+        ? { noticeVersion: r.privacy_notice_version, recordedAt: r.consent_recorded_at }
+        : null,
   };
 }
 
@@ -122,6 +130,30 @@ export function createPatientsService(db: Db) {
           { path: 'dob', message: 'Cannot be in the future' },
         ]);
       }
+      // Privacy notice: once the hospital has published one, registration records the patient's
+      // acknowledgement of that exact version (server rule, not only a checkbox in the browser).
+      const notice = await one(
+        db,
+        sql`select privacy_notice_version from hospital_settings where id = 1`,
+        z.object({ privacy_notice_version: z.string().nullable() }),
+      );
+      if (
+        notice.privacy_notice_version !== null &&
+        input.privacyNoticeVersion !== notice.privacy_notice_version
+      ) {
+        throw new AppError(
+          422,
+          'VALIDATION_FAILED',
+          'Show the privacy notice to the patient and record their acknowledgement.',
+          [
+            {
+              path: 'privacyNoticeVersion',
+              message: `Acknowledgement of privacy notice ${notice.privacy_notice_version} is required`,
+            },
+          ],
+        );
+      }
+      const consentVersion = notice.privacy_notice_version;
       if (!input.confirmNotDuplicate) {
         const candidates = await duplicates(input);
         if (candidates.length > 0) return { kind: 'duplicates', candidates };
@@ -129,9 +161,11 @@ export function createPatientsService(db: Db) {
       const patientId = await transaction(db, async (tx) => {
         const row = await one(
           tx,
-          sql`insert into patients (first_name, last_name, dob, sex, phone, email, address, blood_group, created_by, updated_by)
+          sql`insert into patients (first_name, last_name, dob, sex, phone, email, address, blood_group, created_by, updated_by,
+                                    privacy_notice_version, consent_recorded_at, consent_recorded_by)
               values (${input.firstName}, ${input.lastName}, ${input.dob}::date, ${input.sex}, ${input.phone},
-                      ${input.email ?? null}, ${input.address ?? null}, ${input.bloodGroup ?? null}, ${actor.userId}, ${actor.userId})
+                      ${input.email ?? null}, ${input.address ?? null}, ${input.bloodGroup ?? null}, ${actor.userId}, ${actor.userId},
+                      ${consentVersion}, ${consentVersion === null ? null : sql`now()`}, ${consentVersion === null ? null : actor.userId})
               returning id, mrn`,
           z.object({ id: z.uuid(), mrn: z.string() }),
         );
@@ -215,6 +249,43 @@ export function createPatientsService(db: Db) {
           entityId: patientId,
           patientId,
           changes: { fields: Object.keys(fields) },
+        });
+      });
+      return patientById(db, patientId);
+    },
+
+    /** Records acknowledgement of the current privacy notice for an existing patient. */
+    async recordConsent(actor: AuthContext, patientId: string, version: string, meta: RequestMeta) {
+      await transaction(db, async (tx) => {
+        const notice = await one(
+          tx,
+          sql`select privacy_notice_version from hospital_settings where id = 1`,
+          z.object({ privacy_notice_version: z.string().nullable() }),
+        );
+        if (notice.privacy_notice_version === null)
+          throw new AppError(
+            422,
+            'INVALID_STATE',
+            'The hospital has not published a privacy notice.',
+          );
+        if (version !== notice.privacy_notice_version)
+          throw new AppError(
+            422,
+            'INVALID_STATE',
+            `The current privacy notice is version ${notice.privacy_notice_version}.`,
+          );
+        const n = await run(
+          tx,
+          sql`update patients set privacy_notice_version = ${version}, consent_recorded_at = now(), consent_recorded_by = ${actor.userId},
+                     version = version + 1, updated_by = ${actor.userId} where id = ${patientId}`,
+        );
+        if (n === 0) throw notFound();
+        await writeAudit(tx, userActor(actor.userId), meta, {
+          action: 'patient.consent_recorded',
+          entityType: 'patient',
+          entityId: patientId,
+          patientId,
+          changes: { privacyNoticeVersion: version },
         });
       });
       return patientById(db, patientId);

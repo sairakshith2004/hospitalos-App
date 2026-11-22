@@ -1,5 +1,5 @@
 {
-  "note": "Known high-severity advisories in apps/mobile that cannot be fixed safely inside Expo SDK 57. Each entry is classified in docs/KNOWN-ISSUES.md (KI-12). An entry stops covering CI after its reviewBy date. Never add a critical advisory here.",
+  "note": "Known high-severity advisories that cannot be fixed safely yet, read by scripts/mobile-audit.mjs. Entries without a target apply to apps/mobile (classified in docs/KNOWN-ISSUES.md KI-12) and stop covering CI after their reviewBy date. Entries with target \"root\" apply to the root workspace only, cover one package along a verified development-only path, never cover production dependencies, and stop covering CI on their expires date (00:00 UTC). Never add a critical advisory here.",
   "exceptions": [
     {
       "advisory": "GHSA-qr28-fpjm-wq7f",

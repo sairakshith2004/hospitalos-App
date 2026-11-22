@@ -235,6 +235,112 @@ export function createDashboardService(db: Db) {
           ),
         );
       }
+      if (has('INV') || has('ADM') || has('SA')) {
+        metrics.push(
+          metric(
+            'po_awaiting_approval',
+            'Purchase orders awaiting approval',
+            await value(sql`select count(*) as n from purchase_orders where status = 'requested'`),
+          ),
+          metric(
+            'po_to_receive',
+            'Approved orders to receive',
+            await value(
+              sql`select count(*) as n from purchase_orders where status in ('approved', 'partially_received')`,
+            ),
+          ),
+          metric(
+            'equipment_maintenance_overdue',
+            'Equipment maintenance overdue',
+            await value(
+              sql`select count(*) as n from equipment where status <> 'retired' and next_maintenance_due < ${TODAY}`,
+            ),
+          ),
+        );
+      }
+      if (has('PHA') || has('INV')) {
+        metrics.push(
+          metric(
+            'transfers_in_transit',
+            'Stock transfers in transit',
+            await value(sql`select count(*) as n from stock_transfers where status = 'in_transit'`),
+          ),
+        );
+      }
+      if (has('HR') || has('ADM') || has('SA')) {
+        metrics.push(
+          metric(
+            'leave_pending',
+            'Leave requests pending',
+            await value(sql`select count(*) as n from leave_requests where status = 'pending'`),
+          ),
+          metric(
+            'attendance_missing_today',
+            'Staff without attendance today',
+            await value(
+              sql`select count(*) as n from employees e where e.employment_status = 'active' and not exists (select 1 from attendance_records a where a.employee_id = e.id and a.work_date = ${TODAY})`,
+            ),
+          ),
+        );
+      }
+      if (has('MKT') || has('ADM') || has('SA')) {
+        metrics.push(
+          metric(
+            'enquiries_new',
+            'New enquiries',
+            await value(sql`select count(*) as n from enquiries where status = 'new'`),
+          ),
+          metric(
+            'campaigns_active',
+            'Active campaigns',
+            await value(sql`select count(*) as n from campaigns where status = 'active'`),
+          ),
+          metric(
+            'enquiries_converted_month',
+            'Enquiries converted this month',
+            await value(
+              sql`select count(*) as n from enquiries where status = 'converted' and date_trunc('month', (updated_at at time zone 'Asia/Kolkata')) = date_trunc('month', ${TODAY}::timestamp)`,
+            ),
+          ),
+        );
+      }
+      if (has('FIN') || has('ADM') || has('SA')) {
+        tasks.push(
+          {
+            key: 'discounts_pending',
+            title: 'Discounts waiting for approval',
+            count: await value(
+              sql`select count(*) as n from invoice_discounts where status = 'pending'`,
+            ),
+          },
+          {
+            key: 'refunds_pending',
+            title: 'Refunds waiting for approval',
+            count: await value(sql`select count(*) as n from refunds where status = 'requested'`),
+          },
+          {
+            key: 'expenses_pending',
+            title: 'Expenses waiting for approval',
+            count: await value(sql`select count(*) as n from expenses where status = 'submitted'`),
+          },
+        );
+      }
+      tasks.push(
+        {
+          key: 'my_open_tasks',
+          title: 'My open tasks',
+          count: await value(
+            sql`select count(*) as n from tasks where assigned_to = ${actor.userId} and status in ('open', 'in_progress')`,
+          ),
+        },
+        {
+          key: 'unread_messages',
+          title: 'Unread messages',
+          count: await value(
+            sql`select count(*) as n from message_recipients where recipient_id = ${actor.userId} and read_at is null`,
+          ),
+        },
+      );
       // Keep one entry per key (a user with several roles would otherwise see duplicates).
       const unique = metrics.filter(
         (m, index) => metrics.findIndex((x) => x.key === m.key) === index,

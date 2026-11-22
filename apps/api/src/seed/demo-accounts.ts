@@ -8,6 +8,8 @@ import { systemActor, writeAudit } from '../audit';
 import { hashPassword } from '../auth/crypto';
 import { maybeOne, one, run, transaction, type Db } from '../db/sql';
 
+import { SYNTHETIC_DATABASES } from './catalogue';
+
 /** Department each demo role belongs to (departments come from the reference-data seed). */
 const DEMO_DEPARTMENT: Readonly<Record<RoleCode, string>> = {
   SA: 'ADMIN',
@@ -44,8 +46,10 @@ export async function seedDemoAccounts(
     sql`select current_database() as name`,
     z.object({ name: z.string() }),
   );
-  if (database.name !== 'hospitalos_dev' && database.name !== 'hospitalos_test') {
-    throw new Error('Demo accounts are refused outside hospitalos_dev and hospitalos_test.');
+  if (!SYNTHETIC_DATABASES.includes(database.name)) {
+    throw new Error(
+      'Demo accounts are refused outside hospitalos_dev, hospitalos_test and hospitalos_demo.',
+    );
   }
   const credentials: DemoCredential[] = [];
   for (const role of ROLE_CODES) {

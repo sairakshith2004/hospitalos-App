@@ -245,6 +245,13 @@ async function departmentId(tx: Executor, code: string): Promise<string> {
   return (await one(tx, sql`select id from departments where code = ${code}`, id)).id;
 }
 
+/** Databases that may hold synthetic records. Never hospitalos_prod. */
+export const SYNTHETIC_DATABASES: readonly string[] = [
+  'hospitalos_dev',
+  'hospitalos_test',
+  'hospitalos_demo',
+];
+
 export async function seedCatalogue(db: Db, nodeEnv: string | undefined): Promise<void> {
   if (nodeEnv !== 'development' && nodeEnv !== 'test') {
     throw new Error(
@@ -256,9 +263,9 @@ export async function seedCatalogue(db: Db, nodeEnv: string | undefined): Promis
     sql`select current_database() as name`,
     z.object({ name: z.string() }),
   );
-  if (database.name !== 'hospitalos_dev' && database.name !== 'hospitalos_test') {
+  if (!SYNTHETIC_DATABASES.includes(database.name)) {
     throw new Error(
-      'The synthetic catalogue is refused outside hospitalos_dev and hospitalos_test.',
+      'The synthetic catalogue is refused outside hospitalos_dev, hospitalos_test and hospitalos_demo.',
     );
   }
 

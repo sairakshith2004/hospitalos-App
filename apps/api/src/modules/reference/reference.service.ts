@@ -40,12 +40,238 @@ const DOCTOR_SELECT = sql`select dp.id, e.full_name, d.code as department_code, 
 export function createReferenceService(db: Db) {
   return {
     async hospital() {
-      return one(
+      const h = await one(
         db,
-        sql`select name, timezone, currency, (now() at time zone timezone)::date::text as today
+        sql`select name, timezone, currency, (now() at time zone timezone)::date::text as today,
+                   address, phone, registration_no, gstin, receipt_footer, privacy_notice_version, privacy_notice_text
               from hospital_settings where id = 1`,
-        z.object({ name: z.string(), timezone: z.string(), currency: z.string(), today: dateText }),
+        z.object({
+          name: z.string(),
+          timezone: z.string(),
+          currency: z.string(),
+          today: dateText,
+          address: z.string().nullable(),
+          phone: z.string().nullable(),
+          registration_no: z.string().nullable(),
+          gstin: z.string().nullable(),
+          receipt_footer: z.string().nullable(),
+          privacy_notice_version: z.string().nullable(),
+          privacy_notice_text: z.string().nullable(),
+        }),
       );
+      return {
+        name: h.name,
+        timezone: h.timezone,
+        currency: h.currency,
+        today: h.today,
+        address: h.address,
+        phone: h.phone,
+        registrationNo: h.registration_no,
+        gstin: h.gstin,
+        receiptFooter: h.receipt_footer,
+        privacyNotice:
+          h.privacy_notice_version && h.privacy_notice_text
+            ? { version: h.privacy_notice_version, text: h.privacy_notice_text }
+            : null,
+      };
+    },
+
+    /** A doctor profile for an existing staff account that already holds the Doctor role. */
+    async createDoctor(
+      actor: AuthContext,
+      input: {
+        userId: string;
+        departmentCode: string;
+        specialty: string;
+        registrationNo: string;
+        defaultSlotMinutes: number;
+        consultationFeePaise: number;
+        reason: string;
+      },
+      meta: RequestMeta,
+    ): Promise<Doctor> {
+      const id = await transaction(db, async (tx) => {
+        const user = await maybeOne(
+          tx,
+          sql`select u.employee_id, u.status,
+                     exists (select 1 from user_roles ur join roles r on r.id = ur.role_id where ur.user_id = u.id and r.code = 'DOC') as is_doctor,
+                     exists (select 1 from doctor_profiles dp where dp.employee_id = u.employee_id) as has_profile
+                from users u where u.id = ${input.userId}`,
+          z.object({
+            employee_id: z.uuid(),
+            status: z.string(),
+            is_doctor: z.boolean(),
+            has_profile: z.boolean(),
+          }),
+        );
+        if (!user) throw notFound();
+        if (user.status !== 'active')
+          throw new AppError(422, 'INVALID_STATE', 'This staff account is disabled.');
+        if (!user.is_doctor)
+          throw new AppError(
+            422,
+            'INVALID_STATE',
+            'Grant the Doctor role on the Staff accounts page first.',
+          );
+        if (user.has_profile)
+          throw new AppError(409, 'CONFLICT', 'This doctor already has a profile.');
+        const dept = await maybeOne(
+          tx,
+          sql`select id, is_clinical from departments where code = ${input.departmentCode} and active`,
+          z.object({ id: z.uuid(), is_clinical: z.boolean() }),
+        );
+        if (!dept?.is_clinical)
+          throw new AppError(422, 'UNPROCESSABLE', 'Choose an active clinical department.');
+        const dup = await maybeOne(
+          tx,
+          sql`select id from doctor_profiles where registration_no = ${input.registrationNo}`,
+          z.object({ id: z.uuid() }),
+        );
+        if (dup)
+          throw new AppError(409, 'CONFLICT', 'Another doctor has this registration number.');
+        const row = await one(
+          tx,
+          sql`insert into doctor_profiles (employee_id, department_id, specialty, registration_no, default_slot_minutes, consultation_fee_paise, created_by, updated_by)
+              values (${user.employee_id}, ${dept.id}, ${input.specialty}, ${input.registrationNo}, ${input.defaultSlotMinutes}, ${input.consultationFeePaise}, ${actor.userId}, ${actor.userId})
+              returning id`,
+          z.object({ id: z.uuid() }),
+        );
+        await writeAudit(tx, userActor(actor.userId), meta, {
+          action: 'doctor_profile.created',
+          entityType: 'doctor_profile',
+          entityId: row.id,
+          changes: {
+            userId: input.userId,
+            departmentCode: input.departmentCode,
+            feePaise: input.consultationFeePaise,
+          },
+          reason: input.reason,
+        });
+        return row.id;
+      });
+      return this.doctor(id);
+    },
+
+    async createService(
+      actor: AuthContext,
+      input: {
+        code: string;
+        name: string;
+        kind: string;
+        departmentCode?: string | undefined;
+        pricePaise: number;
+        reason: string;
+      },
+      meta: RequestMeta,
+    ): Promise<string> {
+      return transaction(db, async (tx) => {
+        const dup = await maybeOne(
+          tx,
+          sql`select id from service_catalogue where code = ${input.code}`,
+          z.object({ id: z.uuid() }),
+        );
+        if (dup) throw new AppError(409, 'CONFLICT', 'A service with this code already exists.');
+        let departmentId: string | null = null;
+        if (input.departmentCode) {
+          const d = await maybeOne(
+            tx,
+            sql`select id from departments where code = ${input.departmentCode} and active`,
+            z.object({ id: z.uuid() }),
+          );
+          if (!d) throw new AppError(422, 'UNPROCESSABLE', 'Unknown department.');
+          departmentId = d.id;
+        }
+        const row = await one(
+          tx,
+          sql`insert into service_catalogue (code, name, department_id, kind, price_paise, created_by, updated_by)
+              values (${input.code}, ${input.name}, ${departmentId}, ${input.kind}, ${input.pricePaise}, ${actor.userId}, ${actor.userId}) returning id`,
+          z.object({ id: z.uuid() }),
+        );
+        await writeAudit(tx, userActor(actor.userId), meta, {
+          action: 'service.created',
+          entityType: 'service',
+          entityId: row.id,
+          changes: { code: input.code, kind: input.kind, pricePaise: input.pricePaise },
+          reason: input.reason,
+        });
+        return row.id;
+      });
+    },
+
+    /** A laboratory test with its chargeable service and result parameters, in one transaction. */
+    async createLabTest(
+      actor: AuthContext,
+      input: {
+        code: string;
+        name: string;
+        sampleType: string;
+        turnaroundHours: number;
+        pricePaise: number;
+        parameters: readonly {
+          name: string;
+          unit?: string | undefined;
+          refLow?: number | undefined;
+          refHigh?: number | undefined;
+          refText?: string | undefined;
+        }[];
+        reason: string;
+      },
+      meta: RequestMeta,
+    ): Promise<string> {
+      const names = new Set(input.parameters.map((p) => p.name.toLowerCase()));
+      if (names.size !== input.parameters.length)
+        throw new AppError(422, 'UNPROCESSABLE', 'Each parameter name may appear only once.');
+      return transaction(db, async (tx) => {
+        const serviceCode = `LAB-${input.code}`.slice(0, 30);
+        const dup = await one(
+          tx,
+          sql`select exists (select 1 from lab_tests where code = ${input.code})
+                  or exists (select 1 from service_catalogue where code = ${serviceCode}) as taken`,
+          z.object({ taken: z.boolean() }),
+        );
+        if (dup.taken)
+          throw new AppError(
+            409,
+            'CONFLICT',
+            'A test (or its service code) with this code already exists.',
+          );
+        const labDept = await maybeOne(
+          tx,
+          sql`select id from departments where code = 'LAB' and active`,
+          z.object({ id: z.uuid() }),
+        );
+        const service = await one(
+          tx,
+          sql`insert into service_catalogue (code, name, department_id, kind, price_paise, created_by, updated_by)
+              values (${serviceCode}, ${input.name}, ${labDept?.id ?? null}, 'lab', ${input.pricePaise}, ${actor.userId}, ${actor.userId}) returning id`,
+          z.object({ id: z.uuid() }),
+        );
+        const test = await one(
+          tx,
+          sql`insert into lab_tests (code, name, sample_type, service_id, turnaround_hours)
+              values (${input.code}, ${input.name}, ${input.sampleType}, ${service.id}, ${input.turnaroundHours}) returning id`,
+          z.object({ id: z.uuid() }),
+        );
+        for (const [i, p] of input.parameters.entries()) {
+          await run(
+            tx,
+            sql`insert into lab_test_parameters (test_id, name, unit, ref_low, ref_high, ref_text, sort_order)
+                values (${test.id}, ${p.name}, ${p.unit ?? null}, ${p.refLow ?? null}, ${p.refHigh ?? null}, ${p.refText ?? null}, ${i})`,
+          );
+        }
+        await writeAudit(tx, userActor(actor.userId), meta, {
+          action: 'lab_test.created',
+          entityType: 'lab_test',
+          entityId: test.id,
+          changes: {
+            code: input.code,
+            pricePaise: input.pricePaise,
+            parameters: input.parameters.length,
+          },
+          reason: input.reason,
+        });
+        return test.id;
+      });
     },
 
     async departments() {
