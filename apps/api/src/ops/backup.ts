@@ -44,17 +44,36 @@ export function runTool(
   return new Promise((resolve, reject) => {
     const child = spawn(join(binDir, tool + EXE), args, {
       env: { ...process.env, ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
     let stdout = '';
     let stderr = '';
+    let done = false;
+    const finish = (code: number | null) => {
+      if (done) return;
+      done = true;
+      resolve({ code: code ?? 1, stdout, stderr });
+    };
     child.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')));
     child.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')));
     child.on('error', (error) => {
+      done = true;
       reject(new BackupError(`${tool} could not be started (${error.message})`));
     });
-    child.on('close', (code) => {
-      resolve({ code: code ?? 1, stdout, stderr });
+    // Finish when the tool exits. Waiting for 'close' alone hangs on Windows: `pg_ctl start`
+    // launches postgres.exe, which inherits the output pipes and keeps them open for as long as the
+    // server runs (found by the first Windows CI run). Output gets up to 2 s to drain.
+    child.on('exit', (code) => {
+      const timer = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(code);
+      }, 2000);
+      child.once('close', () => {
+        clearTimeout(timer);
+        finish(code);
+      });
     });
   });
 }

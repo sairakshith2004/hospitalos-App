@@ -37,12 +37,20 @@ Copy-Item (Join-Path $repo 'packaging\windows\*.bat') $root
 Copy-Item (Get-Command node).Source (Join-Path $root 'runtime\node\node.exe')
 $env:HOS_PG_BIN = $PgBin
 
-function Bat([string]$name, [string[]]$batArgs) {
+function Bat([string]$name, [string[]]$batArgs, [int]$timeoutSeconds = 300) {
   # `pause` in the wrappers reads one line from stdin: feed it so nothing waits.
   $log = Join-Path $base ("hos-" + $name + "-" + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.log')
   $argLine = ($batArgs | ForEach-Object { '"' + $_ + '"' }) -join ' '
-  $p = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c echo.| `"$(Join-Path $root $name)`" $argLine > `"$log`" 2>&1" -NoNewWindow -Wait -PassThru
+  $p = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c echo.| `"$(Join-Path $root $name)`" $argLine > `"$log`" 2>&1" -NoNewWindow -PassThru
+  # A stuck script must never hang the whole test: stop it and show what it printed.
+  $p | Wait-Process -Timeout $timeoutSeconds -ErrorAction SilentlyContinue
   $text = if (Test-Path $log) { Get-Content -Raw $log } else { '' }
+  if (-not $p.HasExited) {
+    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+    Write-Host "----- $name timed out after $timeoutSeconds s; its output:"
+    Write-Host $text
+    return [pscustomobject]@{ Code = -1; Text = $text }
+  }
   return [pscustomobject]@{ Code = $p.ExitCode; Text = $text }
 }
 function OwnerSql([string]$q) {
@@ -57,7 +65,8 @@ try {
   Write-Host '== setup.bat (demo mode, managed PostgreSQL cluster)'
   $r = Bat 'setup.bat' @('--port', "$AppPort", '--pg-port', "$PgPort")
   Check 'setup.bat completed' ($r.Code -eq 0)
-  if ($r.Code -ne 0) { Write-Host $r.Text }
+  Write-Host '----- setup.bat output:'
+  Write-Host $r.Text
   Check 'PostgreSQL cluster created' ($r.Text -match 'PostgreSQL cluster created')
   Check 'database provisioned' ($r.Text -match 'Database hospitalos_demo: created')
   Check 'settings file created' (Test-Path (Join-Path $root 'config\hospitalos.env'))
